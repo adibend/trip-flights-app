@@ -1,0 +1,6 @@
+{
+  "appId": "com.adibend.trip2027",
+  "appName": "Trip 2027",
+  "webDir": "dist",
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}

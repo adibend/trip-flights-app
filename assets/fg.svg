@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- adaptive-icon foreground: keep art inside the 66-unit safe circle -->
+  <g fill="none" stroke="#ffffff" stroke-linecap="round">
+    <path d="M32 72 Q50 38 72 46" stroke-width="3" stroke-dasharray="1 6" opacity="0.85"/>
+  </g>
+  <circle cx="32" cy="72" r="4.5" fill="#ffffff"/>
+  <!-- map pin at destination -->
+  <path d="M72 28c-6 0-10.5 4.6-10.5 10.3 0 7.4 10.5 17.7 10.5 17.7s10.5-10.3 10.5-17.7C82.5 32.6 78 28 72 28z" fill="#ffd166"/>
+  <circle cx="72" cy="38.3" r="3.8" fill="#1d5fb8"/>
+  <!-- airplane, heading up-right along the route -->
+  <g transform="translate(50 54) rotate(50) scale(0.9)">
+    <path d="M0 -16c1.6 0 2.6 1.6 2.6 3.6V-4l13 7.5v3.6L2.6 3.1v7.4l4 3v2.9L0 14.6l-6.6 1.8v-2.9l4-3V3.1L-15.4 7.1V3.5l13-7.5v-8.4C-2.6-14.4-1.6-16 0-16z" fill="#ffffff"/>
+  </g>
+</svg>

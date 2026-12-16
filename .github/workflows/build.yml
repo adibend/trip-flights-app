@@ -1,0 +1,102 @@
+name: Build, test, deploy and publish APK
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Type-check and build
+        run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: dist
+      - name: Package for GitHub Pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  pages:
+    needs: web
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+        with:
+          enablement: true
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: web
+          path: dist
+      - name: Copy the web app into the Android project
+        run: npx cap sync android
+      - uses: actions/setup-java@v6
+        with:
+          java-version: 21
+          distribution: zulu
+          cache: gradle
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug --stacktrace
+      - name: Android unit tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk trip-2027.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: trip-2027-apk
+          path: trip-2027.apk
+      - name: Publish the "latest" release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          notes="Build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::7}. On your phone, download trip-2027.apk and open it to install."
+          if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload latest trip-2027.apk --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit latest --notes "$notes" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create latest trip-2027.apk --title "Trip 2027 (latest)" --notes "$notes" \
+              --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
+          fi
