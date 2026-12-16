@@ -155,7 +155,10 @@ adb exec-out screencap -p > "$OUT/screen-results.png"
 
 # The reference trip (two groups, child of 17, meeting city, UNTOLD) from the sample file, searched for real.
 for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 160 150 160 600 150; done
-tap_visible "Trip setup" 150 500 || fail "Trip setup not reachable"
+# The "Trip" tab in the bottom bar opens the trip setup from anywhere on the page.
+dump ui-tabs.xml
+tap_text "Trip" ui-tabs.xml || fail "Trip tab not found"
+sleep 2
 sleep 1
 tap_visible "Sample trip" || fail "Sample trip button not reachable"
 wait_for_text "Reference trip" ui-sample.xml || fail "sample trip not loaded"
