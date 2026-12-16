@@ -85,3 +85,38 @@ export function topOffers(offers: Offer[], n = 6, penalty = 40): Offer[] {
     })
     .slice(0, n);
 }
+
+export interface Choice {
+  tag: "cheapest" | "direct" | "alt";
+  combo: Combo;
+}
+
+const stopsOf = (c: Combo) => c.out.stops + (c.back?.stops ?? 0);
+const comboKey = (c: Combo) => `${c.out.depDate}|${c.back?.depDate ?? ""}|${c.out.airlines.join()}|${c.back?.airlines.join() ?? ""}`;
+
+/**
+ * Three distinct options to decide between: the cheapest, the cheapest that is
+ * direct both ways (if different), and the best one on other dates.
+ */
+export function threeChoices(outbound: Offer[], inbound: Offer[], oneWay: boolean): Choice[] {
+  const all = bestCombos(outbound, inbound, oneWay, 50, 0);
+  if (!all.length) return [];
+  const picked: Choice[] = [{ tag: "cheapest", combo: all[0] }];
+  const used = new Set([comboKey(all[0])]);
+  const directOut = outbound.filter((o) => o.stops === 0), directBack = inbound.filter((o) => o.stops === 0);
+  const direct = bestCombos(directOut, directBack, oneWay, 1, 0)[0];
+  if (direct && !used.has(comboKey(direct)) && stopsOf(all[0]) > 0) {
+    picked.push({ tag: "direct", combo: direct });
+    used.add(comboKey(direct));
+  }
+  const datesOf = (c: Combo) => `${c.out.depDate}|${c.back?.depDate ?? ""}`;
+  const usedDates = new Set(picked.map((p) => datesOf(p.combo)));
+  for (const c of all) {
+    if (picked.length >= 3) break;
+    if (used.has(comboKey(c)) || usedDates.has(datesOf(c))) continue;
+    picked.push({ tag: "alt", combo: c });
+    used.add(comboKey(c));
+    usedDates.add(datesOf(c));
+  }
+  return picked;
+}

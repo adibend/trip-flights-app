@@ -149,3 +149,12 @@ summary b { direction: ltr; }
 .wide.field.check { flex-direction: row; align-items: center; justify-content: flex-start; }
 .src { font-size: 11px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; margin-inline-start: 6px; font-weight: 400; }
 .legs.plain li { grid-template-columns: 1fr auto; }
+
+.opts { display: flex; flex-direction: column; gap: 10px; }
+.opt { border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.opt.best { border-color: var(--accent); }
+.opt-head { display: flex; align-items: center; gap: 8px; }
+.opt-head b { margin-inline-start: auto; font-size: 18px; direction: ltr; }
+.opt-n { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; flex: none; }
+.opt-tag { font-weight: 600; font-size: 14px; }
+.opt-leg { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }

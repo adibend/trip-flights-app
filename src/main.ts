@@ -5,7 +5,7 @@ import {
   BUILTIN_STOPOVERS, DEFAULT_SETTINGS, codes, enabledStopovers, legsFor, placeName, recordedFor, stopoverId, validate, type TripSettings,
 } from "./trip";
 import { AIRPORTS, airport, airportLabel, cityEntries, parsePlaces } from "./airports";
-import { bestCombos, cheapestByDate, codeList, defaultSimple, simpleLegs, topOffers, validateSimple, type Combo, type SimpleSaved, type SimpleTrip } from "./simple";
+import { bestCombos, cheapestByDate, codeList, defaultSimple, simpleLegs, threeChoices, topOffers, validateSimple, type Choice, type Combo, type SimpleSaved, type SimpleTrip } from "./simple";
 import { CURRENCIES, fetchRates, getCurrency, getRates, setCurrency, setRates, type Currency } from "./currency";
 import { BUILD, checkForUpdate, type UpdateInfo } from "./update";
 import { LEG_ORDER, type Itinerary, type LegId, type Offer } from "./types";
@@ -308,11 +308,25 @@ function simpleView(): string {
       <span class="hint">${t("lastSearch")}: ${res ? fmtTime(res.time) : t("never")}</span></div>
   </section>
   ${settingsCard()}
+  ${res ? optionsCard(threeChoices(res.outbound, res.inbound, s.oneWay)) : ""}
   ${res ? `<section class="card"><h2>${t("byDate")}</h2>${dateBars(res)}</section>` : ""}
-  ${combos.length ? `<section class="card"><div class="row-head"><h2>${s.oneWay ? t("bestFlights") : t("bestCombos")}</h2><button class="link" id="share">${t("share")}</button></div>
+  ${combos.length ? `<section class="card"><h2>${s.oneWay ? t("bestFlights") : t("bestCombos")}</h2>
     ${combos.map(comboCard).join("")}</section>` : ""}
   ${res ? `<section class="card"><h2>${t("allOptions")}</h2>${optionsList(t("outbound"), topOffers(res.outbound, 8))}${s.oneWay ? "" : optionsList(t("inbound"), topOffers(res.inbound, 8))}</section>` : ""}
   ${codeList(s.to).length ? `<section class="card"><h2>${t("checkSites")}</h2>${siteLinks()}</section>` : ""}`;
+}
+
+function optionsCard(choices: Choice[]): string {
+  if (!choices.length) return "";
+  const base = choices[0].combo.total;
+  const tagText = { cheapest: t("optCheapest"), direct: t("optDirect"), alt: t("optOtherDates") };
+  const leg = (o: Offer, label: string) => `<div class="opt-leg"><span>${label}: ${o.from}→${o.to} ${shortDate(o.depDate)} ${weekday(o.depDate)}${o.depTime ? " " + o.depTime : ""} · ${esc(o.airlines.join("/"))} · ${o.stops ? t("stopsN", { n: o.stops }) : t("stops0")}</span>
+    <button class="book" data-url="${esc(o.bookUrl)}">${t("book")}</button></div>`;
+  return `<section class="card"><div class="row-head"><h2>${t("threeOptions")}</h2><button class="link" id="share">${t("share")}</button></div>
+    <div class="opts">${choices.map((c, i) => `<div class="opt ${i === 0 ? "best" : ""}">
+      <div class="opt-head"><span class="opt-n">${i + 1}</span><span class="opt-tag">${tagText[c.tag]}</span><b>${usd(c.combo.total)}</b></div>
+      ${i ? `<p class="muted small">${t("moreThan", { d: usd(c.combo.total - base) })}</p>` : ""}
+      ${leg(c.combo.out, t("outbound"))}${c.combo.back ? leg(c.combo.back, t("inbound")) : ""}</div>`).join("")}</div></section>`;
 }
 
 const comboDates = (c: Combo) => `${shortDate(c.out.depDate)}${c.back ? " – " + shortDate(c.back.depDate) : ""}`;
@@ -407,6 +421,7 @@ function groupView(): string {
       <span class="hint">${t("lastSearch")}: ${tr.saved ? fmtTime(tr.saved.time) : t("never")}</span></div>
   </section>
   ${settingsCard()}
+  ${groupOptions(all)}
   <section class="card">
     <h2>${t("timeline")}</h2>
     ${timeline(tr.saved?.itineraries.find((i) => i.complete) ?? null)}
@@ -425,6 +440,17 @@ function groupView(): string {
     <div class="row-head"><h2>${t("details")}</h2><button class="link" id="share">${t("share")}</button></div>
     ${all.map(detail).join("")}
   </section>`;
+}
+
+function groupOptions(all: Row[]): string {
+  const top = all.filter((r) => !r.recorded).slice(0, 3);
+  if (!top.length) return "";
+  const base = top[0].total;
+  return `<section class="card"><h2>${t("threeOptions")}</h2><div class="opts">${top.map((r, i) => `<div class="opt ${i === 0 ? "best" : ""}">
+    <div class="opt-head"><span class="opt-n">${i + 1}</span><span class="opt-tag">${t("stopoverIn", { city: esc(r.name) })}</span><b>${usd(r.total)}</b></div>
+    ${i ? `<p class="muted small">${t("moreThan", { d: usd(r.total - base) })}</p>` : ""}
+    ${r.segments.map((sg) => `<div class="opt-leg"><span>${esc(legLabel(sg.leg, r.name))}: ${shortDate(sg.offer.depDate)}${sg.offer.depTime ? " " + sg.offer.depTime : ""} · ${esc(sg.offer.airlines.join("/"))} · ${usd(sg.value)}</span>
+      <button class="book" data-url="${esc(sg.offer.bookUrl)}">${t("book")}</button></div>`).join("")}</div>`).join("")}</div></section>`;
 }
 
 function timeline(it: Itinerary | null): string {

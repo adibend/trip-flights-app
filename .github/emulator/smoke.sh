@@ -20,6 +20,27 @@ wait_for_text() { # $1 = text, $2 = dump name
   done
   return 1
 }
+tap_visible() { # scrolls until a node with text $1 is on screen, then taps it
+  for i in $(seq 1 30); do
+    dump ui-find.xml
+    pos=$(python3 - "$OUT/ui-find.xml" "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+h = max(int(re.findall(r"\d+", n.get("bounds"))[3]) for n in root.iter("node"))
+for n in root.iter("node"):
+    if (n.get("text") or "").strip() == sys.argv[2]:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        if y1 > 40 and y2 < h - 20 and y2 > y1:
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)
+    if [ -n "$pos" ]; then adb shell input tap $pos; return 0; fi
+    adb shell input swipe 160 ${2:-500} 160 ${3:-150} 300
+    sleep 1
+  done
+  return 1
+}
 tap_text() { # taps the centre of the first node whose text is exactly $1
   python3 - "$OUT/$2" "$1" <<'PY' | { read -r x y && adb shell input tap "$x" "$y"; }
 import re, sys, xml.etree.ElementTree as ET
@@ -74,11 +95,11 @@ PY
 adb shell input tap $pos
 sleep 1
 adb shell input text "Warsaw"
-adb shell input keyevent 111   # Escape: close the suggestions list
 sleep 1
-dump ui-form.xml
-tap_text "Save" ui-form.xml
-wait_for_text "Tel Aviv → Warsaw" ui-saved.xml || fail "trip was not saved"
+adb shell input keyevent 4     # Back: hide the keyboard and suggestions
+sleep 1
+tap_visible "Save" || fail "Save button not reachable"
+wait_for_text "Tel Aviv → Warsaw" ui-saved.xml || { grep -o 'text="[^"]*"' "$OUT/ui-saved.xml" | head -40; fail "trip was not saved"; }
 adb exec-out screencap -p > "$OUT/screen-trip.png"
 for i in $(seq 1 25); do
   dump ui-scroll.xml
