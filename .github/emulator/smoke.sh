@@ -101,7 +101,8 @@ for n in ET.parse(sys.argv[1]).getroot().iter("node"):
         seen_to = True
     elif seen_to and n.get("class") == "android.widget.EditText":
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-        if y2 > y1 and y1 > 40:  # on screen (off-screen WebView nodes have empty bounds)
+        h = max(int(re.findall(r"\d+", m.get("bounds"))[3]) for m in ET.parse(sys.argv[1]).getroot().iter("node"))
+        if y2 > y1 and y1 > 40 and y2 < h - max(20, h // 7):  # on screen and clear of the bottom tab bar
             print((x1 + x2) // 2, (y1 + y2) // 2)
         break
 PY
