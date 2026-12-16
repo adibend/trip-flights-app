@@ -28,7 +28,8 @@ import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 h = max(int(re.findall(r"\d+", n.get("bounds"))[3]) for n in root.iter("node"))
 for n in root.iter("node"):
-    if (n.get("text") or "").strip() == sys.argv[2]:
+    # exact text, or a container whose text starts with it (e.g. a <summary> with extra text)
+    if (n.get("text") or "").strip() == sys.argv[2] or (n.get("text") or "").strip().startswith(sys.argv[2] + " "):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
         if y1 > 40 and y2 < h - 20 and y2 > y1:
             print((x1 + x2) // 2, (y1 + y2) // 2)
