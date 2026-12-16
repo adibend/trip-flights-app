@@ -869,7 +869,7 @@ function aiSettingsHtml(): string {
   const opts = (Object.keys(AI_PROVIDERS) as (keyof typeof AI_PROVIDERS)[]).map((k) => `<option value="${k}" ${c.provider === k ? "selected" : ""}>${AI_PROVIDERS[k].name}</option>`).join("")
     + `<option value="custom" ${c.provider === "custom" ? "selected" : ""}>${t("aiCustom")}</option>`;
   const keyUrl = c.provider === "custom" ? "" : AI_PROVIDERS[c.provider].keyUrl;
-  return `<details id="ai-settings" ${state.aiOpen || !c.key ? "open" : ""}><summary><span>${t("aiSettings")}</span><span class="muted small">${c.key ? esc(c.provider === "custom" ? c.model : AI_PROVIDERS[c.provider].name) : t("aiNoKey")}</span></summary>
+  return `<details id="ai-settings" ${state.aiOpen ? "open" : ""}><summary><span>${t("aiSettings")}</span><span class="muted small">${c.key ? esc(c.provider === "custom" ? c.model : AI_PROVIDERS[c.provider].name) : t("aiNoKey")}</span></summary>
     <div class="form">
       <label class="field"><span>${t("aiProvider")}</span><select id="ai-provider">${opts}</select></label>
       <label class="field"><span>${t("aiModel")}</span><input type="text" id="ai-model" value="${esc(c.model)}" autocomplete="off" spellcheck="false"></label>
@@ -877,7 +877,7 @@ function aiSettingsHtml(): string {
       <label class="field wide"><span>${t("aiKey")}</span><input type="password" id="ai-key" value="${esc(c.key)}" autocomplete="off" placeholder="${c.provider === "xai" ? "xai-…" : c.provider === "groq" ? "gsk_…" : ""}"></label>
     </div>
     <p class="muted small">${t("aiKeyNote")}</p>
-    <div class="form-actions wrap"><button class="primary slim" id="ai-save">${t("save")}</button>${keyUrl ? `<button class="link" data-url="${esc(keyUrl)}">${t("aiGetKey")}</button>` : ""}</div></details>`;
+    <div class="form-actions wrap"><button class="primary slim" id="ai-save">${t("aiSaveKey")}</button>${keyUrl ? `<button class="link" data-url="${esc(keyUrl)}">${t(c.provider === "groq" ? "aiGetFreeKey" : "aiGetKey")}</button>` : ""}</div></details>`;
 }
 
 function aiCard(): string {
@@ -904,6 +904,7 @@ function assistantCard(): string {
     <textarea id="ask-text" rows="3" dir="auto" placeholder="${esc(t("askHint"))}">${esc(state.askText)}</textarea>
     ${state.askError ? `<p class="error">${esc(state.askError)}</p>` : ""}
     ${n ? `<div class="ask-note"><p><b>${esc(t("askDone"))}</b></p>${n.summary ? `<p dir="auto">${esc(n.summary)}</p>` : ""}${n.questions.length ? `<p class="small muted">${t("askCheck")}</p><ul>${n.questions.map((q) => `<li dir="auto">${esc(q)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+    ${state.ai.key ? "" : `<p class="muted small">${t("askNeedsKey")}</p>`}
     <button class="primary" id="ask-go" ${state.askBusy || !state.ai.key ? "disabled" : ""}>${state.askBusy ? t("askBusy") : t("askGo")}</button>
     ${aiSettingsHtml()}
   </section>`;

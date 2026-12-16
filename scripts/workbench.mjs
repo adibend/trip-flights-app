@@ -376,7 +376,8 @@ await step("Smart routes (AI): no key yet - asks for one", async () => {
   const card = page.locator("#sec-ai");
   await card.scrollIntoViewIfNeeded();
   expect(await page.locator("#ai-go").isDisabled(), "AI button enabled without a key");
-  expect(await page.locator("#ai-settings").getAttribute("open") !== null, "AI settings not open without a key");
+  expect(/add your Grok/.test(await page.locator("#sec-ask").innerText()), "no hint to add a key");
+  await page.locator("#ai-settings summary").click();
   expect((await page.locator("#ai-model").inputValue()) === "grok-4.7", "default model is not grok-4.7");
 });
 await step("Smart routes (AI): a wrong key gives a clear message", async () => {
