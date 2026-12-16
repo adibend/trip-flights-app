@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build && vite build -c vite.runner.config.ts",
     "test": "vitest run",
     "preview": "vite preview",
-    "lint": "oxlint --deny-warnings src tests"
+    "lint": "oxlint --deny-warnings src tests",
+    "postinstall": "node scripts/patch-background-runner.cjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
