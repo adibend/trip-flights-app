@@ -547,6 +547,8 @@ async function runSearch() {
             return [];
           }
           await new Promise((r) => setTimeout(r, 2500));
+        } else if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 1500)); // e.g. a passing 503: try once more
         } else {
           say(t("failed", { src: name, err: (e as Error).message.slice(0, 80) }));
           return [];
