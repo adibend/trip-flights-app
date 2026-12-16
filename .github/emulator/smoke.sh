@@ -146,6 +146,9 @@ sleep 1
 adb exec-out screencap -p > "$OUT/screen-results.png"
 
 adb logcat -d > "$OUT/logcat.txt"
-if grep -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG" "$OUT/logcat.txt"; then fail "native crash"; fi
+if grep -q -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG" "$OUT/logcat.txt"; then
+  grep -E -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
+  fail "native crash"
+fi
 if grep -E "Capacitor/Console.*(Uncaught|TypeError|ReferenceError|SyntaxError)" "$OUT/logcat.txt"; then fail "JavaScript error"; fi
 echo "SMOKE TEST PASSED"

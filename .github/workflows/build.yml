@@ -1,4 +1,4 @@
-name: Build, test, deploy and publish APK
+name: Build, test and publish APK
 
 on:
   push:
@@ -167,24 +167,3 @@ jobs:
           fi
           # Old asset name from the first build.
           gh release delete-asset latest trip-2027.apk --yes --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
-
-  pages:
-    name: Deploy web version (gh-pages branch)
-    needs: [ web, emulator ]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: web
-          path: site
-      - name: Push the build to gh-pages
-        run: |
-          cd site
-          touch .nojekyll
-          git init -q -b gh-pages
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Deploy ${GITHUB_SHA::7} (build ${GITHUB_RUN_NUMBER})"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
