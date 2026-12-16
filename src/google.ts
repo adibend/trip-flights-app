@@ -9,6 +9,26 @@ const pad = (n: number | null | undefined) => String(n ?? 0).padStart(2, "0");
 const time = (v: (number | null)[] | null | undefined) => `${pad(v?.[0])}:${pad(v?.[1])}`;
 const ymd = (v: number[]) => `${v[0]}-${pad(v[1])}-${pad(v[2])}`;
 
+/** Returns the JSON array that starts at `from`, matching brackets and skipping strings. */
+export function balancedArray(text: string, from: number): string | null {
+  if (from < 0 || text[from] !== "[") return null;
+  let depth = 0;
+  let inStr = false;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (c === "\\") i++;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') inStr = true;
+    else if (c === "[" || c === "{") depth++;
+    else if (c === "]" || c === "}") {
+      depth--;
+      if (depth === 0) return text.slice(from, i + 1);
+    }
+  }
+  return null;
+}
+
 /** Parses the `ds:1` data block of a Google Flights results page (same layout fast-flights reads). */
 export function parseGoogleOffers(html: string, pax: number, bookUrl: string): (Omit<Offer, "totalUsd"> & { price: number })[] {
   const m = html.match(/<script[^>]*class="ds:1"[^>]*>([\s\S]*?)<\/script>/);
@@ -16,9 +36,9 @@ export function parseGoogleOffers(html: string, pax: number, bookUrl: string): (
   const js = m[1];
   const start = js.indexOf("data:");
   if (start < 0) throw new GoogleBlocked("no data in ds:1");
-  let data = js.slice(start + 5);
-  data = data.slice(0, data.lastIndexOf(","));
-  if (data.endsWith("errorHasStatus: true")) return [];
+  if (/data:\s*[^[]*errorHasStatus:\s*true/.test(js)) return [];
+  const data = balancedArray(js, js.indexOf("[", start));
+  if (!data) throw new GoogleBlocked("results data cut short");
   const payload = JSON.parse(data);
   // Google splits results into "best" (payload[2]) and "other" (payload[3]) flights;
   // either list can be empty, so read both.

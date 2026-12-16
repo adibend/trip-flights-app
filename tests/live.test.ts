@@ -76,7 +76,8 @@ describe.skipIf(!process.env.LIVE)("live sites", () => {
         let shape = "";
         try {
           const js = m![1];
-          const p = JSON.parse(js.slice(js.indexOf("data:") + 5, js.lastIndexOf(",")));
+          const { balancedArray } = await import("../src/google");
+          const p = JSON.parse(balancedArray(js, js.indexOf("[", js.indexOf("data:")))!);
           shape = `best=${p?.[2]?.[0]?.length ?? "null"} other=${p?.[3]?.[0]?.length ?? "null"}`;
         } catch (e) {
           shape = "unparsed " + (e as Error).message.slice(0, 40);
