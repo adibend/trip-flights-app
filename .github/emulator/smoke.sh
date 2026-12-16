@@ -34,7 +34,7 @@ wait_for_text() { # $1 = text, $2 = dump name
   return 1
 }
 tap_visible() { # scrolls until a node with text $1 is on screen, then taps it
-  for i in $(seq 1 30); do
+  for i in $(seq 1 40); do
     dump ui-find.xml
     pos=$(python3 - "$OUT/ui-find.xml" "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
@@ -50,7 +50,10 @@ for n in root.iter("node"):
 PY
 )
     if [ -n "$pos" ]; then adb shell input tap $pos; return 0; fi
-    adb shell input swipe 160 ${2:-500} 160 ${3:-150} 300
+    # Slow, short swipes so the page doesn't fling past the target (off-screen WebView nodes
+    # report empty bounds); after 20 tries go back up in case it was skipped anyway.
+    if [ "$i" -le 20 ]; then adb shell input swipe 160 ${2:-500} 160 $(( ${2:-500} - 220 )) 1200
+    else adb shell input swipe 160 250 160 470 1200; fi
     sleep 1
   done
   return 1
