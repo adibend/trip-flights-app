@@ -32,7 +32,7 @@ Tap **Search prices now** (in the Android app). The app asks Google Flights, Wiz
 For every stop (a group's first city, the meeting city, the destination) the app shows the dates, people (children's ages are passed to Booking) and rooms, and opens searches on Booking, Expedia, Hotels.com, Kayak and Google Hotels, filtered to hotels only, your minimum review score and breakfast. Hotel sites block automated checks, so add a hotel and type in what each site shows (breakfast and room-only, in $, € or ₪). A hotel is **✓ verified** only when two sites other than Trip.com show it available at similar prices; **⚠ single source** until then; **👻 ghost** when one site is far cheaper than the others or the only one listing it. Pick the hotel you want per stop for the trip cost.
 
 ## Trip cost
-Flights (the cheapest found) + the hotels you picked + extras (bags per person per flight, city tax per person per night, event tickets, other). Add a previous trip (amounts in its own currency and the date you paid) to compare; it's converted to dollars at that day's rate.
+Flights (the cheapest found) + the hotels you picked + extras (bags per person per flight, city tax per person per night, event tickets, other).
 
 ## Tracking and alerts
 - **Target price and book-by date**: a rule of thumb; low-cost peak-season fares usually rise, so aim for the record low and book about 60 days before a July–August trip (45 otherwise).

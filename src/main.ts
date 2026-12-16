@@ -1248,24 +1248,6 @@ function bindPanels() {
     persist();
     render();
   }));
-  const ps = document.getElementById("prev-save");
-  if (ps) ps.onclick = async () => {
-    const val = (k: string) => document.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-prev="${k}"]`)?.value ?? "";
-    const p = { label: val("label"), date: val("date"), currency: val("currency") || "USD", flights: Number(val("flights")) || 0, hotels: Number(val("hotels")) || 0, extras: Number(val("extras")) || 0, usdRate: null as number | null };
-    if (p.currency === "USD") p.usdRate = 1;
-    else {
-      try {
-        // the rate on the day it was paid (ECB history), or today's if no date
-        const d = await (isNative() ? nativeHttp.getJson : (u: string) => fetch(u).then((r) => r.json()))(`https://api.frankfurter.app/${p.date || "latest"}?from=${p.currency}&to=USD`);
-        p.usdRate = d.rates.USD;
-      } catch {
-        flash(t("rateMissing"));
-      }
-    }
-    x.previous = p;
-    persist();
-    render();
-  };
   const bgSave = document.getElementById("bg-save");
   const readTracking = () => {
     const times = (document.getElementById("bg-times") as HTMLInputElement | null)?.value.split(/[\s,;]+/).filter((v) => /^\d{1,2}:\d{2}$/.test(v)).map((v) => v.padStart(5, "0")) ?? state.tracking.times;

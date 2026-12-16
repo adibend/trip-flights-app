@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { advice, compareSnapshots, DEFAULT_THRESHOLDS, isDue, lastSlot, type Snapshot } from "../src/alerts";
 import { bestPrice, hotelSearchLinks, nights, verdict, type Hotel, type SitePrice } from "../src/hotels";
-import { previousUsd, tripCost } from "../src/costs";
+import { tripCost } from "../src/costs";
 
 const snap = (legs: Record<string, [number, string]>, alts: Record<string, number> = {}, dest: string[] = []): Snapshot => ({
   legs: Object.fromEntries(Object.entries(legs).map(([k, [usd, airline]]) => [k, { usd, source: "google", airline }])), alts, destFlights: dest,
@@ -58,10 +58,8 @@ describe("hotels", () => {
 });
 
 describe("costs", () => {
-  it("adds flights, hotels and extras, and converts a previous trip", () => {
+  it("adds flights, hotels and extras", () => {
     const c = tripCost(1860, 1200, 5, 4, { bagUsd: 40, bagFlights: 3, cityTaxUsd: 2, ticketsUsd: 900, otherUsd: 100 });
     expect(c).toEqual({ flights: 1860, hotels: 1200, bags: 600, cityTax: 40, tickets: 900, other: 100, total: 4700 });
-    expect(previousUsd({ label: "2026", date: "2026-08-01", currency: "ILS", flights: 7000, hotels: 3500, extras: 1000, usdRate: 0.27 })!.total).toBeCloseTo(3105);
-    expect(previousUsd({ label: "", date: "", currency: "ILS", flights: 1, hotels: 1, extras: 1, usdRate: null })).toBeNull();
   });
 });

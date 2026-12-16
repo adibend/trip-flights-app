@@ -102,26 +102,11 @@ sleep 1
 tap_visible "Save" || fail "Save button not reachable"
 wait_for_text "Tel Aviv → Warsaw" ui-saved.xml || { grep -o 'text="[^"]*"' "$OUT/ui-saved.xml" | head -40; fail "trip was not saved"; }
 adb exec-out screencap -p > "$OUT/screen-trip.png"
-for i in $(seq 1 25); do
-  dump ui-scroll.xml
-  pos=$(python3 - "$OUT/ui-scroll.xml" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-h = max(int(re.findall(r"\d+", n.get("bounds"))[3]) for n in root.iter("node"))
-for n in root.iter("node"):
-    if n.get("text") == "Search prices now":
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-        if 0 < y1 and y2 < h - 20 and y2 > y1:
-            print((x1 + x2) // 2, (y1 + y2) // 2)
-        break
-PY
-)
-  [ -n "$pos" ] && break
-  adb shell input swipe 160 500 160 150 300
-  sleep 1
-done
-[ -n "$pos" ] || fail "search button not reachable"
-adb shell input tap $pos
+if ! tap_visible "Search prices now"; then
+  echo "Screen texts:"; grep -o 'text="[^"]*"' "$OUT/ui-find.xml" | head -60
+  adb logcat -d | grep -E "Capacitor|chromium|AndroidRuntime" | tail -40
+  fail "search button not reachable"
+fi
 start=$(date +%s)
 found=""
 while [ $(( $(date +%s) - start )) -lt 420 ]; do
