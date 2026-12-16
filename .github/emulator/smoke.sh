@@ -52,7 +52,7 @@ PY
     if [ -n "$pos" ]; then adb shell input tap $pos; return 0; fi
     # Slow, short swipes so the page doesn't fling past the target (off-screen WebView nodes
     # report empty bounds); after 20 tries go back up in case it was skipped anyway.
-    if [ "$i" -le 20 ]; then adb shell input swipe 160 ${2:-500} 160 $(( ${2:-500} - 220 )) 1200
+    if [ "$i" -le 20 ]; then adb shell input swipe 160 ${2:-500} 160 ${3:-$(( ${2:-500} - 220 ))} 1200
     else adb shell input swipe 160 250 160 470 1200; fi
     sleep 1
   done
@@ -180,8 +180,10 @@ adb exec-out screencap -p > "$OUT/screen-group.png"
 
 # Background check: the runner must check the trips and post a notification, even with no change.
 adb shell pm grant com.adibend.tripflights android.permission.POST_NOTIFICATIONS 2>/dev/null || true
-for i in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input swipe 160 150 160 600 150; done
-tap_visible "Run a background check now" || fail "background check button not reachable"
+# The tracking card is the last one on the page: fling to the bottom, then scroll up slowly.
+for i in $(seq 1 30); do adb shell input swipe 160 600 160 100 100; done
+sleep 2
+tap_visible "Run a background check now" 250 470 || fail "background check button not reachable"
 bgfound=""
 for i in $(seq 1 40); do
   sleep 10
