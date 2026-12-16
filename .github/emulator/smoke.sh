@@ -36,24 +36,44 @@ adb logcat -c
 adb install -r "$APK" || fail "install"
 adb shell am start -W -n "$PKG/.MainActivity" || fail "launch"
 
-wait_for_text "Cheapest itinerary" ui-en.xml || fail "English UI did not render"
+wait_for_text "Cheapest round trip" ui-en.xml || fail "English UI did not render"
 adb exec-out screencap -p > "$OUT/screen-en.png"
 adb shell pidof "$PKG" >/dev/null || fail "app process died"
-grep -q "Dates and travellers" "$OUT/ui-en.xml" || fail "settings section missing"
+grep -q "Trip setup" "$OUT/ui-en.xml" || fail "trip setup missing"
 
 # Switch to Hebrew with the language button and check the UI follows.
 tap_text "עב" ui-en.xml
-wait_for_text "המסלול הזול ביותר" ui-he.xml || fail "Hebrew UI did not render"
+wait_for_text "הלוך-חזור הזול ביותר" ui-he.xml || fail "Hebrew UI did not render"
 adb exec-out screencap -p > "$OUT/screen-he.png"
 
 # Relaunch: the language choice must persist.
 adb shell am force-stop "$PKG"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-wait_for_text "המסלול הזול ביותר" ui-he-relaunch.xml || fail "language choice not kept after restart"
+wait_for_text "הלוך-חזור הזול ביותר" ui-he-relaunch.xml || fail "language choice not kept after restart"
 
-# Back to English and run a real search from the emulator's own network.
+# Back to English, set up a simple trip like a new user (Tel Aviv -> Warsaw), and run a real search.
 tap_text "EN" ui-he-relaunch.xml
-wait_for_text "Search prices now" ui-en2.xml || true
+wait_for_text "Trip setup" ui-en2.xml || fail "English UI after switching back"
+pos=$(python3 - "$OUT/ui-en2.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    hint = (n.get("hint") or "") + (n.get("text") or "")
+    if n.get("class") == "android.widget.EditText" and "Warsaw or WAW" in hint:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)
+[ -n "$pos" ] || fail "destination field not found"
+adb shell input tap $pos
+sleep 1
+adb shell input text "Warsaw"
+adb shell input keyevent 111   # Escape: close the suggestions list
+sleep 1
+dump ui-form.xml
+tap_text "Save" ui-form.xml
+wait_for_text "Tel Aviv → Warsaw" ui-saved.xml || fail "trip was not saved"
+adb exec-out screencap -p > "$OUT/screen-trip.png"
 for i in $(seq 1 25); do
   dump ui-scroll.xml
   pos=$(python3 - "$OUT/ui-scroll.xml" <<'PY'
@@ -79,7 +99,7 @@ found=""
 while [ $(( $(date +%s) - start )) -lt 420 ]; do
   sleep 10
   dump ui-search.xml
-  if grep -q "Search finished\|No complete itinerary" "$OUT/ui-search.xml"; then found=1; break; fi
+  if grep -q "Search finished\|No flights found\|No complete itinerary" "$OUT/ui-search.xml"; then found=1; break; fi
 done
 elapsed=$(( $(date +%s) - start ))
 python3 - "$OUT/ui-search.xml" > "$OUT/search-log.txt" <<'PY'

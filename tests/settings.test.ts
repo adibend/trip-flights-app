@@ -28,7 +28,7 @@ describe("generic trips", () => {
 
 describe("extras", () => {
   it("builds hotel links for the destination and dates", () => {
-    const h = hotelLinks(DEFAULT_SETTINGS, "en");
+    const h = hotelLinks({ dest: "CLJ", checkin: "2027-08-05", checkout: "2027-08-09", adults: 5 }, "en");
     expect(h.rooms).toBe(2);
     expect(h.booking).toContain("ss=Cluj&checkin=2027-08-05&checkout=2027-08-09&group_adults=5&no_rooms=2");
   });

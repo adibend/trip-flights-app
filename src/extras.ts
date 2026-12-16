@@ -2,7 +2,7 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import { Share } from "@capacitor/share";
 import { isNative } from "./http";
 import { money } from "./currency";
-import { placeName, type TripSettings } from "./trip";
+import { placeName } from "./trip";
 
 // ---------------------------------------------------------------- price history
 export interface HistoryPoint {
@@ -33,12 +33,17 @@ export function historyChart(points: HistoryPoint[], record: number, label: (iso
 }
 
 // ---------------------------------------------------------------- hotels
-export function hotelLinks(s: TripSettings, lang: "he" | "en") {
-  const checkin = s.destBy.slice(0, 10);
-  const checkout = s.returnDate;
-  const adults = s.hubPax + s.homePax;
-  const rooms = Math.max(1, Math.ceil(adults / 3));
-  const destName = placeName(s.dest, "en");
+export interface HotelQuery {
+  dest: string; // airport code
+  checkin: string;
+  checkout: string;
+  adults: number;
+}
+
+export function hotelLinks(q: HotelQuery, lang: "he" | "en") {
+  const rooms = Math.max(1, Math.ceil(q.adults / 3));
+  const destName = placeName(q.dest, "en");
+  const { checkin, checkout, adults } = q;
   return {
     rooms,
     booking: `https://www.booking.com/searchresults.${lang === "he" ? "he" : "en-gb"}.html?ss=${encodeURIComponent(destName)}&checkin=${checkin}&checkout=${checkout}&group_adults=${adults}&no_rooms=${rooms}&group_children=0&nflt=mealplan%3D1`,

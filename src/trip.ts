@@ -1,3 +1,4 @@
+import { airport } from "./airports";
 import type { LegId, RecordedAlternative, Stopover } from "./types";
 
 export interface LegSpec {
@@ -55,30 +56,7 @@ export const DEFAULT_SETTINGS: TripSettings = {
   destEventName: "UNTOLD",
 };
 
-/** Bilingual names for common airports and city codes; anything else shows its code. */
-const PLACES: Record<string, { he: string; en: string }> = {
-  TLV: { he: "תל אביב", en: "Tel Aviv" },
-  ETM: { he: "אילת", en: "Eilat" },
-  LON: { he: "לונדון", en: "London" }, LTN: { he: "לונדון", en: "London" }, LGW: { he: "לונדון", en: "London" },
-  STN: { he: "לונדון", en: "London" }, LHR: { he: "לונדון", en: "London" }, LCY: { he: "לונדון", en: "London" },
-  CLJ: { he: "קלוז'", en: "Cluj" },
-  OTP: { he: "בוקרשט", en: "Bucharest" },
-  MXP: { he: "מילאנו", en: "Milan" }, BGY: { he: "מילאנו", en: "Milan" }, LIN: { he: "מילאנו", en: "Milan" },
-  FCO: { he: "רומא", en: "Rome" }, CIA: { he: "רומא", en: "Rome" },
-  BUD: { he: "בודפשט", en: "Budapest" },
-  VIE: { he: "וינה", en: "Vienna" },
-  ATH: { he: "אתונה", en: "Athens" },
-  LCA: { he: "לרנקה", en: "Larnaca" }, PFO: { he: "פאפוס", en: "Paphos" },
-  PRG: { he: "פראג", en: "Prague" }, WAW: { he: "ורשה", en: "Warsaw" }, KRK: { he: "קרקוב", en: "Krakow" },
-  BER: { he: "ברלין", en: "Berlin" }, MUC: { he: "מינכן", en: "Munich" }, FRA: { he: "פרנקפורט", en: "Frankfurt" },
-  CDG: { he: "פריז", en: "Paris" }, ORY: { he: "פריז", en: "Paris" }, BVA: { he: "פריז", en: "Paris" },
-  AMS: { he: "אמסטרדם", en: "Amsterdam" }, BCN: { he: "ברצלונה", en: "Barcelona" }, MAD: { he: "מדריד", en: "Madrid" },
-  SOF: { he: "סופיה", en: "Sofia" }, BEG: { he: "בלגרד", en: "Belgrade" }, IST: { he: "איסטנבול", en: "Istanbul" },
-  SAW: { he: "איסטנבול", en: "Istanbul" }, SKG: { he: "סלוניקי", en: "Thessaloniki" }, TIA: { he: "טירנה", en: "Tirana" },
-  NYC: { he: "ניו יורק", en: "New York" }, JFK: { he: "ניו יורק", en: "New York" }, EWR: { he: "ניו יורק", en: "New York" },
-};
-
-export const placeName = (code: string, lang: "he" | "en") => PLACES[code.toUpperCase()]?.[lang] ?? code.toUpperCase();
+export const placeName = (code: string, lang: "he" | "en") => airport(code)?.city[lang] ?? code.toUpperCase();
 
 /** Meeting-city candidates offered as checkboxes (grouped airports per city). */
 export const BUILTIN_STOPOVERS: Stopover[] = [
