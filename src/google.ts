@@ -53,9 +53,6 @@ export async function searchGoogle(http: Http, from: string, to: string, date: s
   const url = `https://www.google.com/travel/flights?tfs=${tfs}&hl=${lang === "he" ? "iw" : "en-US"}&curr=USD`;
   const r = await http.getText(url, {
     "Accept-Language": lang === "he" ? "he,en;q=0.8" : "en-US,en;q=0.9",
-    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    // Pre-answered cookie banner, so Google serves results instead of its consent page.
-    Cookie: "CONSENT=YES+cb.20240101-00-p0.en+FX+000; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg",
   });
   if (r.status === 429 || r.status === 403) throw new GoogleBlocked(`HTTP ${r.status}`);
   if (r.status >= 500) throw new Error(`Google HTTP ${r.status}`);

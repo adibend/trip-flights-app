@@ -59,6 +59,16 @@ describe.skipIf(!process.env.LIVE)("live sites", () => {
       consent: /consent\.google/.test(r.text), ds1: r.text.indexOf("ds:1") }));
   }, 60_000);
 
+  it("Google Flights returns priced flights (several routes, like the app)", async () => {
+    let total = 0;
+    for (const [f, t] of [["TLV", "WAW"], ["TLV", "OTP"], ["OTP", "CLJ"]]) {
+      const offers = await searchGoogle(nodeHttp, f, t, ahead, 2, "en");
+      console.log(`Google ${f}-${t} ${ahead}: ${offers.length} offers`);
+      total += offers.length;
+    }
+    expect(total).toBeGreaterThan(0);
+  }, 90_000);
+
   it("Google Flights returns priced flights", async () => {
     const offers = await searchGoogle(nodeHttp, "TLV", "OTP", ahead, 2, "en");
     console.log(`Google TLV-OTP ${ahead}: ${offers.length} offers, cheapest $${Math.min(...offers.map((o) => o.totalUsd))}`);
