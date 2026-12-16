@@ -56,12 +56,18 @@ tap_text "EN" ui-he-relaunch.xml
 wait_for_text "Trip setup" ui-en2.xml || fail "English UI after switching back"
 pos=$(python3 - "$OUT/ui-en2.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
+# The destination box is the first text field after the "To" label.
+seen_to = False
 for n in ET.parse(sys.argv[1]).getroot().iter("node"):
-    hint = (n.get("hint") or "") + (n.get("text") or "")
-    if n.get("class") == "android.widget.EditText" and "Warsaw or WAW" in hint:
+    if (n.get("text") or "").strip() == "To":
+        seen_to = True
+    elif seen_to and n.get("class") == "android.widget.EditText":
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
         print((x1 + x2) // 2, (y1 + y2) // 2)
         break
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    if n.get("class") == "android.widget.EditText":
+        print("field:", n.get("text"), n.get("hint"), n.get("bounds"), file=sys.stderr)
 PY
 )
 [ -n "$pos" ] || fail "destination field not found"
