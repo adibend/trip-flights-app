@@ -150,6 +150,10 @@ const arrow = () => (getLang() === "he" ? " ← " : " → ");
 const fmtTime = (iso: string) =>
   new Date(iso).toLocaleString(getLang() === "he" ? "he-IL" : "en-GB", { dateStyle: "short", timeStyle: "short" });
 
+/** Searching needs native HTTP (no CORS). The workbench test (scripts/workbench.mjs) serves fake
+ * sites with CORS headers in a desktop browser and switches the search on with this flag. */
+const canSearch = () => isNative() || localStorage.getItem("tripflights.workbench") === "1";
+
 async function openUrl(url: string) {
   if (isNative()) await Browser.open({ url });
   else window.open(url, "_blank", "noopener");
@@ -204,7 +208,7 @@ function render() {
 
   <section class="card">
     <h2>${t("search")}</h2>
-    ${isNative() ? searchPanel() : `<p class="muted">${t("webOnly")}</p>`}
+    ${canSearch() ? searchPanel() : `<p class="muted">${t("webOnly")}</p>`}
   </section>
 
   ${extraPanels()}

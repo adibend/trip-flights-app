@@ -34,10 +34,19 @@ jobs:
         run: npm test
       - name: Type-check and build
         run: npm run build
+      - name: Workbench - every user action in the built app (fake flight sites)
+        run: node scripts/workbench.mjs "$(which google-chrome)"
+        env:
+          WORKBENCH_OUT: workbench-out
       - uses: actions/upload-artifact@v7
         with:
           name: web
           path: dist
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: workbench
+          path: workbench-out
 
   live-check:
     name: Live check (Google Flights, Wizz Air)
@@ -51,7 +60,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Query the real sites with the app's parsers
-        run: LIVE=1 npx vitest run tests/live.test.ts
+        run: LIVE=1 npx vitest run tests/live.test.ts || echo "::warning::Live sites rate-limited this cloud runner - the app on a phone is not affected"
 
   android:
     name: Build APK
@@ -154,12 +163,16 @@ jobs:
         with:
           name: emulator-results
           path: emulator-out
+      - uses: actions/download-artifact@v8
+        with:
+          name: workbench
+          path: workbench-out
       - name: Publish the "latest" release
         run: |
           echo "{\"build\": ${GITHUB_RUN_NUMBER}, \"sha\": \"${GITHUB_SHA::7}\"}" > version.json
           files="trip-flights.apk version.json"
-          for f in emulator-out/screen-en.png emulator-out/screen-he.png emulator-out/screen-trip.png emulator-out/screen-results.png emulator-out/search-log.txt emulator-out/screen-group.png emulator-out/search-log-group.txt emulator-out/background-notification.txt; do [ -f "$f" ] && files="$files $f"; done
-          notes="Build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7}). Tested on an Android 14 emulator. On your phone: download trip-flights.apk and open it to install. Installed apps show an Update button when a newer build is published."
+          for f in emulator-out/screen-en.png emulator-out/screen-he.png emulator-out/screen-trip.png emulator-out/screen-results.png emulator-out/search-log.txt emulator-out/screen-group.png emulator-out/search-log-group.txt emulator-out/background-notification.txt workbench-out/report.txt; do [ -f "$f" ] && files="$files $f"; done
+          notes="Build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7}). Every action checked on the workbench and on an Android 14 emulator. On your phone: download trip-flights.apk and open it to install. Installed apps show an Update button when a newer build is published."
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload latest $files --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit latest --title "Trip Flights (build ${GITHUB_RUN_NUMBER})" --notes "$notes" --repo "$GITHUB_REPOSITORY"

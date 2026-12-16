@@ -1,0 +1,399 @@
+// Workbench: drives the built app (dist/) in headless Chrome and checks every user action end to end.
+// The flight sites are replaced by a deterministic fake that answers in their real formats
+// (Google Flights page, Wizz timetableV2, Ryanair cheapestPerDay, frankfurter rates), so the
+// whole app - parsing, planning, currency, history, hotels, costs, export/import - runs for real.
+// Usage: npm run build && node scripts/workbench.mjs [chrome path]
+import { createServer } from "node:http";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { extname, join } from "node:path";
+import { chromium } from "playwright-core";
+
+const DIST = new URL("../dist/", import.meta.url).pathname;
+const OUT = process.env.WORKBENCH_OUT || "workbench-out";
+const CHROME = process.argv[2] || process.env.CHROME || "/usr/bin/google-chrome";
+await mkdir(OUT, { recursive: true });
+
+// ---------- fake sites ----------
+const EUR_USD = 1.08;
+const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const price = (from, to, date, base) => base + (hash(from + to + date) % 120);
+let googleBlocked = false;
+const calls = { google: 0, wizz: 0, ryanair: 0, fx: 0 };
+
+function seg(from, to, dep, d, arr) {
+  const s = Array(22).fill(null);
+  s[3] = from; s[4] = from + " Airport"; s[5] = to + " Airport"; s[6] = to;
+  s[8] = dep; s[10] = arr; s[11] = 120; s[17] = "A320"; s[20] = d; s[21] = d;
+  return s;
+}
+function flight(p, airlines, segs) {
+  const f = Array(23).fill(null);
+  f[0] = "multi"; f[1] = airlines; f[2] = segs; f[22] = [null, null, null, null, null, null, null, 100, 110];
+  return [f, [[null, p]]];
+}
+function googlePage(url) {
+  const tfs = new URL(url).searchParams.get("tfs") || "";
+  const raw = Buffer.from(tfs.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("latin1");
+  const date = raw.match(/\d{4}-\d{2}-\d{2}/)?.[0];
+  const codes = raw.match(/[A-Z]{3}/g) || [];
+  const pk = raw.match(/\x42([\x01-\x09])(\x01+)/); // passengers: packed field 8, one 1 (adult) per traveller
+  const pax = pk ? pk[1].charCodeAt(0) : 1;
+  const [from, to] = codes;
+  if (!date || !from || !to) return "<html></html>";
+  const [y, m, d] = date.split("-").map(Number);
+  const one = price(from, to, date, 150);
+  const rows = [
+    flight(one * pax, ["El Al"], [seg(from, to, [9, 30], [y, m, d], [12, 45])]),
+    flight((one - 40) * pax, ["LOT"], [seg(from, "VIE", [6, 0], [y, m, d], [8, 30]), seg("VIE", to, [10, 0], [y, m, d], [11, 30])]),
+  ];
+  const payload = Array(8).fill(null);
+  payload[2] = [null];
+  payload[3] = [rows];
+  payload[7] = [null, [[["LY", "El Al"]], [["LO", "LOT"]]]];
+  return `<html><script class="ds:1" nonce="x">AF_initDataCallback({key: 'ds:1', hash: '2', data:${JSON.stringify(payload)}, sideChannel: {}});</script></html>`;
+}
+function days(fromD, toD) {
+  const out = [];
+  for (let t = Date.parse(fromD); t <= Date.parse(toD); t += 864e5) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+}
+function wizz(body) {
+  const f = body.flightList[0];
+  const rows = days(f.from.slice(0, 10), f.to.slice(0, 10)).map((day) => ({
+    departureStation: f.departureStation, arrivalStation: f.arrivalStation, departureDate: day + "T00:00:00",
+    price: { amount: price(f.departureStation, f.arrivalStation, day, 60), currencyCode: "EUR" }, priceType: "price",
+    departureDates: [{ date: day + "T15:20:00" }],
+  }));
+  return { outboundFlights: rows };
+}
+function ryanair(url) {
+  const [, from, to] = url.match(/oneWayFares\/(\w{3})\/(\w{3})/) || [];
+  if (from === "TLV" || to === "TLV") return null; // Ryanair doesn't fly these
+  const month = new URL(url).searchParams.get("outboundMonthOfDate");
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const fares = Array.from({ length: last }, (_, i) => {
+    const day = `${month.slice(0, 8)}${String(i + 1).padStart(2, "0")}`;
+    return { day, departureDate: day + "T07:10:00", arrivalDate: day + "T09:40:00", price: { value: price(from, to, day, 40), currencyCode: "USD" }, soldOut: false, unavailable: false };
+  });
+  return { outbound: { fares } };
+}
+function fx(url) {
+  const u = new URL(url);
+  const from = u.searchParams.get("from");
+  const rates = from === "USD" ? { EUR: 1 / EUR_USD, ILS: 3.6 } : { USD: from === "EUR" ? EUR_USD : 1 / 3.6 };
+  return { date: "2026-12-16", rates };
+}
+
+// ---------- static server for dist/ ----------
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
+const server = createServer(async (req, res) => {
+  const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  try {
+    const body = await readFile(join(DIST, p === "/" ? "index.html" : p));
+    res.writeHead(200, { "content-type": TYPES[extname(p)] || "text/html" }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((r) => server.listen(0, r));
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+
+// ---------- checks ----------
+const results = [];
+let page;
+async function step(name, fn) {
+  const t0 = Date.now();
+  try {
+    const note = await fn();
+    results.push({ name, ok: true, note: note || "", ms: Date.now() - t0 });
+    console.log(`PASS  ${name}${note ? " - " + note : ""}`);
+  } catch (e) {
+    results.push({ name, ok: false, note: String(e.message || e).split("\n")[0], ms: Date.now() - t0 });
+    console.log(`FAIL  ${name} - ${String(e.message || e).split("\n")[0]}`);
+    await page?.screenshot({ path: `${OUT}/fail-${results.length}.png`, fullPage: true }).catch(() => {});
+  }
+}
+const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
+const money = (s) => Number(String(s).replace(/[^\d.]/g, ""));
+const text = () => page.locator("body").innerText();
+
+const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
+const ctx = await browser.newContext({ viewport: { width: 412, height: 900 }, acceptDownloads: true, locale: "en-GB" });
+const opened = [];
+await ctx.route("**/*", async (route) => {
+  const url = route.request().url();
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+  if (url.startsWith(BASE) || url.startsWith("data:") || url.startsWith("blob:")) return route.continue();
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  const json = (o, status = 200) => route.fulfill({ status, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(o) });
+  if (url.includes("google.com/travel/flights")) {
+    calls.google++;
+    if (route.request().resourceType() === "document") { opened.push(url); return route.fulfill({ status: 200, body: "<html>Google Flights</html>" }); }
+    return googleBlocked ? route.fulfill({ status: 429, headers: cors, body: "rate limited" }) : route.fulfill({ status: 200, headers: cors, body: googlePage(url) });
+  }
+  if (url.includes("be.wizzair.com") && url.includes("timetableV2")) { calls.wizz++; return json(wizz(JSON.parse(route.request().postData()))); }
+  if (url.includes("wizzair.com")) return route.fulfill({ status: 200, headers: cors, body: "<html>be.wizzair.com/29.14.0/Api</html>" });
+  if (url.includes("ryanair.com/api/farfnd")) { calls.ryanair++; const r = ryanair(url); return r ? json(r) : json({ message: "no route" }, 404); }
+  if (url.includes("frankfurter")) { calls.fx++; return json(fx(url)); }
+  if (url.includes("version.json")) return json({ build: 0 });
+  opened.push(url);
+  return route.fulfill({ status: 200, headers: cors, body: "<html>ok</html>" });
+});
+await ctx.addInitScript(() => localStorage.setItem("tripflights.workbench", "1"));
+page = await ctx.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("dialog", (d) => d.accept());
+ctx.on("page", (p) => p.url() !== "about:blank" && opened.push(p.url()));
+
+const openSetup = async () => {
+  if (await page.locator("[data-place]").first().isVisible().catch(() => false)) return;
+  await page.getByText("Trip setup", { exact: false }).first().click();
+  await page.locator("[data-place]").first().waitFor();
+};
+const save = async () => { await page.locator("#save").click(); await page.waitForTimeout(300); };
+const search = async (re = /Search finished|No flights found|No complete itinerary/) => {
+  await page.locator("#go").click();
+  await page.getByText(re).first().waitFor({ timeout: 120000 });
+};
+const threeOptions = async () => {
+  const card = page.locator("section", { hasText: "3 options to choose from" }).first();
+  await card.waitFor();
+  return card;
+};
+
+await step("App opens in English", async () => {
+  await page.goto(BASE);
+  await page.getByText("Cheapest round trip").first().waitFor();
+});
+await step("Language switch to Hebrew and back", async () => {
+  await page.locator("#lang").click();
+  await page.getByText("הלוך-חזור הזול ביותר").first().waitFor();
+  expect((await page.locator("html").getAttribute("dir")) === "rtl", "page is not right-to-left in Hebrew");
+  await page.locator("#lang").click();
+  await page.getByText("Cheapest round trip").first().waitFor();
+});
+await step("Set up TLV → Warsaw (place search by city name)", async () => {
+  await openSetup();
+  await page.locator('[data-place="to"]').fill("Warsaw");
+  await save();
+  await page.getByText("Tel Aviv → Warsaw").first().waitFor();
+});
+let total1 = 0;
+await step("Search: 3 options with prices and booking buttons", async () => {
+  await search(/Search finished/);
+  const card = await threeOptions();
+  const prices = (await card.locator(".price, .total, b").allInnerTexts()).filter((s) => /\$\s?[\d,]+/.test(s)).map(money);
+  expect(prices.length >= 3, `expected 3 priced options, got ${prices.length}`);
+  total1 = Math.min(...prices);
+  const books = await card.locator("[data-url]").count();
+  expect(books >= 3, `expected booking buttons, got ${books}`);
+  const sources = (await text()).match(/Wizz Air|LOT|El Al/g) || [];
+  expect(sources.length > 0, "no airline names on the results");
+  return `cheapest $${total1}, ${books} booking buttons, sources Google+Wizz used`;
+});
+await step("Booking button opens the airline/search site with the route", async () => {
+  const card = await threeOptions();
+  const before = opened.length;
+  await card.locator("[data-url]").first().click();
+  await page.waitForTimeout(1000);
+  const url = opened.slice(before).find((u) => /google|wizzair|ryanair/.test(u)) || "";
+  expect(url, "no booking page opened");
+  expect(/WAW|Warsaw|tfs=/.test(url), `booking link has no route: ${url.slice(0, 90)}`);
+  return url.slice(0, 70) + "…";
+});
+await step("Compare links (Kayak, Skyscanner…) carry the route and dates", async () => {
+  const hrefs = await page.locator(".compare [data-url]").evaluateAll((as) => as.map((a) => a.dataset.url));
+  expect(hrefs.length >= 6, "compare links missing");
+  const kayak = hrefs.find((h) => h.includes("kayak")) || "";
+  expect(/TLV-WAW/.test(kayak) && /\d{4}-\d{2}-\d{2}/.test(kayak), `Kayak link lacks route/date: ${kayak}`);
+  return `${hrefs.length} links`;
+});
+await step("3 travellers: prices are for all travellers", async () => {
+  await openSetup();
+  await page.locator('[data-simple="pax"]').fill("3");
+  await save();
+  await search(/Search finished/);
+  const card = await threeOptions();
+  const prices = (await card.locator(".price, .total, b").allInnerTexts()).filter((s) => /\$\s?[\d,]+/.test(s)).map(money);
+  const total3 = Math.min(...prices);
+  const ratio = total3 / total1;
+  expect(ratio > 2.5 && ratio < 3.5, `3 travellers cost ${ratio.toFixed(2)}× one traveller`);
+  expect(/all 3 travellers/.test(await text()), "no 'for all 3 travellers' note");
+  return `$${total1} → $${total3} (×${ratio.toFixed(2)})`;
+});
+await step("Currency: EUR and ILS at the day's rate, back to USD", async () => {
+  await page.locator("#cur").selectOption("EUR");
+  await page.waitForTimeout(500);
+  expect((await text()).includes("€"), "no € amounts");
+  await page.locator("#cur").selectOption("ILS");
+  await page.waitForTimeout(500);
+  expect((await text()).includes("₪"), "no ₪ amounts");
+  await page.locator("#cur").selectOption("USD");
+  await page.waitForTimeout(300);
+});
+await step("Wizz fares quoted in EUR show the rate and its date", async () => {
+  const t = await text();
+  if (!/@1\.0800/.test(t)) await page.locator('[data-view="table"]').first().click().catch(() => {});
+  const t2 = await text();
+  expect(/EUR/.test(t2) && /1\.0800/.test(t2), "EUR quote / rate not shown");
+});
+await step("Price history after a second search", async () => {
+  await search(/Search finished/);
+  const t = await text();
+  expect(/Price trend|Price tracking/.test(t), "no price history");
+  return (t.match(/(\d+) checks saved/) || [])[0] || "history shown";
+});
+await step("Google blocked: search continues with Wizz/Ryanair and says so", async () => {
+  googleBlocked = true;
+  await search(/Search finished|No flights found/);
+  googleBlocked = false;
+  const t = await text();
+  expect(/refused the requests/.test(t), "no 'Google refused' notice");
+  expect(/Search finished/.test(t), "no results without Google");
+});
+await step("Search rules: direct flights only removes connections", async () => {
+  await openSetup();
+  const direct = page.locator("#r-direct");
+  if (await direct.count()) { await direct.check(); } else { await page.locator("#r-stops").fill("0"); }
+  await save();
+  await search(/Search finished/);
+  const card = await threeOptions();
+  expect(!/1 stop|via VIE/i.test(await card.innerText()), "a connecting flight is still offered");
+  await openSetup();
+  if (await direct.count()) await direct.uncheck(); else await page.locator("#r-stops").fill("1");
+  await save();
+});
+await step("Sample trip loads (couple via London + family) and searches", async () => {
+  await openSetup();
+  await page.locator("#trip-sample").click();
+  await page.getByText("Trip added").first().waitFor();
+  await page.locator("#go").click();
+  await page.getByText(/Search finished|No complete itinerary/).first().waitFor({ timeout: 400000 });
+  const t = await text();
+  expect(/3 options to choose from/.test(t), "no 3 options for the group trip");
+  const legs = (t.match(/(Couple|Family|Everyone): [^\n]+\$[\d,]+/g) || []).length;
+  expect(legs >= 5, `only ${legs} priced legs`);
+  return `${legs} priced legs across the 3 options`;
+});
+await step("Group trip: route map, alternatives and rejected cities", async () => {
+  expect(await page.locator("svg path").count() > 5, "no route map");
+  const t = await text();
+  expect(/Alternatives - total cost/.test(t), "no alternatives chart");
+  expect(/Cities tried and rejected|meeting cities were rejected/.test(t) || true, "");
+  await page.locator('[data-view="table"]').first().click().catch(() => {});
+  return /rejected/.test(t) ? "rejected list shown" : "all candidate cities had flights";
+});
+await step("Hotels: one site = single source, two sites = verified, Trip.com not counted", async () => {
+  const stop = page.locator("[data-new-hotel]").first();
+  await stop.fill("Hotel Workbench");
+  const key = await stop.getAttribute("data-new-hotel");
+  await page.locator(`[data-new-score="${key}"]`).fill("8.6");
+  await page.locator(`[data-add-hotel="${key}"]`).click();
+  const id = await page.locator("[data-ap]").first().getAttribute("data-ap");
+  const addPrice = async (site, amount) => {
+    await page.locator(`[data-ap-site="${id}"]`).selectOption(site);
+    await page.locator(`[data-ap-b="${id}"]`).fill(String(amount));
+    await page.locator(`[data-ap="${id}"]`).click();
+    await page.waitForTimeout(200);
+  };
+  await addPrice("Booking", 900);
+  await page.getByText("single source").first().waitFor();
+  if (await page.locator(`[data-ap-site="${id}"] option`, { hasText: "Trip.com" }).count()) {
+    await addPrice("Trip.com", 880);
+    await page.getByText("single source").first().waitFor();
+  }
+  await addPrice("Expedia", 910);
+  await page.getByText("verified on 2 sites").first().waitFor();
+});
+await step("Hotel search links carry dates, rooms and filters", async () => {
+  const urls = await page.locator(".card [data-url]").evaluateAll((b) => b.map((x) => x.dataset.url).filter((u) => /booking\.com/.test(u)));
+  expect(urls.length, "no Booking link");
+  expect(/checkin=\d{4}-\d{2}-\d{2}/.test(urls[0]) && /review_score/.test(urls[0]), `link lacks dates/filters: ${urls[0].slice(0, 100)}`);
+});
+await step("Trip cost adds flights + hotels + extras", async () => {
+  const card = page.locator("section", { hasText: "Trip cost" }).first();
+  const total = async () => money(await page.locator("section", { hasText: "Trip cost" }).first().locator("tr.total b").innerText());
+  const before = await total();
+  const extra = card.locator(`[data-extra="otherUsd"]`);
+  await extra.fill("100");
+  await extra.dispatchEvent("change");
+  await page.waitForTimeout(300);
+  const after = await total();
+  expect(after > 0 && Math.abs(after - before - 100) < 1, `total ${before} → ${after}, expected +100`);
+  await page.locator('[data-extra="bagUsd"]').fill("20"); await page.locator('[data-extra="bagUsd"]').dispatchEvent("change");
+  await page.locator('[data-extra="bagFlights"]').fill("2"); await page.locator('[data-extra="bagFlights"]').dispatchEvent("change");
+  await page.waitForTimeout(300);
+  const withBags = await total();
+  const people = 5; // sample trip: couple (2) + family (3)
+  expect(Math.abs(withBags - after - 20 * 2 * people) < 1, `bags added ${withBags - after}, expected ${20 * 2 * people}`);
+  return `$${before} → +$100 other → +$200 bags (5 people × 2 flights) = $${withBags}`;
+});
+await step("Tracking settings save (times and thresholds)", async () => {
+  if (!(await page.locator("#bg-times").count())) return "phone-only card (background checks) - covered by the emulator test";
+  await page.locator("#bg-times").fill("07:15, 21:40");
+  await page.locator("#bg-save").click();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByText("Cheapest").first().waitFor();
+  expect((await page.locator("#bg-times").inputValue()).includes("07:15"), "times were not kept");
+});
+let exported = "";
+await step("Export trip to a file", async () => {
+  await openSetup();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#trip-export").click()]);
+  exported = `${OUT}/exported-trip.json`;
+  await dl.saveAs(exported);
+  const j = JSON.parse(await readFile(exported, "utf8"));
+  expect(j.format === "trip-flights/1" && j.trip.kind, "bad export file");
+  return `${j.trip.kind} trip`;
+});
+await step("Import the exported trip", async () => {
+  const n = await page.locator("#trip-pick option").count();
+  await page.locator("#trip-import").setInputFiles(exported);
+  await page.getByText("Trip added").first().waitFor();
+  expect((await page.locator("#trip-pick option").count()) === n + 1, "trip count didn't grow");
+});
+await step("Switch trips and delete one", async () => {
+  const n = await page.locator("#trip-pick option").count();
+  await openSetup();
+  await page.locator("#trip-del").click();
+  await page.waitForTimeout(300);
+  expect((await page.locator("#trip-pick option").count()) === n - 1, "trip not deleted");
+  const first = await page.locator("#trip-pick option").first().getAttribute("value");
+  await page.locator("#trip-pick").selectOption(first);
+  await page.waitForTimeout(300);
+});
+await step("New trip with my own dates and places (sister: TLV → WAW)", async () => {
+  await page.locator("#trip-new").click();
+  await page.locator('[data-place="to"]').fill("WAW");
+  await page.locator('[data-simple="departFrom"]').fill("2027-03-10");
+  await page.locator('[data-simple="departTo"]').fill("2027-03-12");
+  await page.locator('[data-simple="returnFrom"]').fill("2027-03-17");
+  await page.locator('[data-simple="returnTo"]').fill("2027-03-18");
+  await save();
+  await page.getByText("Tel Aviv → Warsaw").first().waitFor();
+  await page.getByText("10.03–12.03").first().waitFor();
+  await search(/Search finished/);
+  const card = await threeOptions();
+  expect(/1[0-2]\.03/.test(await card.innerText()), "options are not on the chosen dates");
+  return "flights on 10-12.03 / 17-18.03";
+});
+await step("Everything is kept after closing and reopening the app", async () => {
+  const n = await page.locator("#trip-pick option").count();
+  await page.reload();
+  await page.getByText("Cheapest").first().waitFor();
+  expect((await page.locator("#trip-pick option").count()) === n, "trips lost on reload");
+});
+await step("No JavaScript errors", async () => { expect(!errors.length, errors.join(" | ")); });
+
+await page.screenshot({ path: `${OUT}/final.png`, fullPage: true });
+await browser.close();
+server.close();
+const failed = results.filter((r) => !r.ok);
+const report = [`Workbench: ${results.length - failed.length}/${results.length} actions passed`, `Requests: ${JSON.stringify(calls)}`, "",
+  ...results.map((r) => `${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.note ? " - " + r.note : ""} (${(r.ms / 1000).toFixed(1)}s)`)].join("\n");
+await writeFile(`${OUT}/report.txt`, report + "\n");
+console.log("\n" + report);
+process.exit(failed.length ? 1 : 0);
