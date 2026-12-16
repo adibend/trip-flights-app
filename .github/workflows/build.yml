@@ -124,6 +124,8 @@ jobs:
         with:
           name: apk
       - name: Smoke test the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

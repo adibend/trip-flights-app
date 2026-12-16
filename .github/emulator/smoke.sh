@@ -7,10 +7,23 @@ APK="$1"
 PKG=com.adibend.tripflights
 OUT=emulator-out
 mkdir -p "$OUT"
-fail() { echo "SMOKE TEST FAILED: $*"; adb logcat -d > "$OUT/logcat.txt"; exit 1; }
+fail() {
+  echo "SMOKE TEST FAILED: $*"
+  adb logcat -d > "$OUT/logcat.txt"
+  adb exec-out screencap -p > "$OUT/screen-fail.png" || true
+  # Make the evidence downloadable from the "ci-debug" release (CI artifacts aren't reachable everywhere).
+  if [ -n "${GH_TOKEN:-}" ]; then
+    gh release view ci-debug -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create ci-debug -R "$GITHUB_REPOSITORY" --prerelease --title "CI debug output" --notes "Last failed emulator test" >/dev/null
+    gh release upload ci-debug "$OUT"/*.png "$OUT"/*.xml "$OUT/logcat.txt" --clobber -R "$GITHUB_REPOSITORY" || true
+  fi
+  exit 1
+}
 
 dump() { # $1 = file name
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$1" >/dev/null
+  local msg
+  msg=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1)
+  case "$msg" in *dumped*) ;; *) echo "uiautomator: $msg" ;; esac
+  adb pull /sdcard/ui.xml "$OUT/$1" >/dev/null
 }
 wait_for_text() { # $1 = text, $2 = dump name
   for i in $(seq 1 20); do
