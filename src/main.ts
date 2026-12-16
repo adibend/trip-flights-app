@@ -1,7 +1,9 @@
 import "./style.css";
 import { Browser } from "@capacitor/browser";
 import { getLang, setLang, shortDate, t, tLeg, usd, type Lang } from "./i18n";
-import { ALL_STOPOVERS, DEFAULT_SETTINGS, RECORDED, legsFor, validate, type TripSettings } from "./trip";
+import { BUILTIN_STOPOVERS, DEFAULT_SETTINGS, codes, enabledStopovers, legsFor, placeName, recordedFor, stopoverId, validate, type TripSettings } from "./trip";
+import { CURRENCIES, fetchRates, getCurrency, getRates, setCurrency, setRates, type Currency } from "./currency";
+import { BUILD, checkForUpdate, type UpdateInfo } from "./update";
 import { LEG_ORDER, type Itinerary, type LegId, type Offer } from "./types";
 import { buildItineraries } from "./plan";
 import { googleFlightsUrl, wizzUrl } from "./links";
@@ -27,12 +29,13 @@ interface State {
   history: HistoryPoint[];
   reminder: { on: boolean; time: string };
   toast: string;
+  update: UpdateInfo | null;
 }
 
 const store = {
   get<T>(k: string, d: T): T {
     try {
-      const v = localStorage.getItem("trip2027." + k);
+      const v = localStorage.getItem("tripflights." + k);
       return v ? (JSON.parse(v) as T) : d;
     } catch {
       return d;
@@ -40,7 +43,7 @@ const store = {
   },
   set(k: string, v: unknown) {
     try {
-      localStorage.setItem("trip2027." + k, JSON.stringify(v));
+      localStorage.setItem("tripflights." + k, JSON.stringify(v));
     } catch {
       /* storage unavailable */
     }
@@ -60,17 +63,21 @@ const state: State = {
   history: store.get<HistoryPoint[]>("history", []),
   reminder: store.get("reminder", { on: false, time: "09:00" }),
   toast: "",
+  update: null,
 };
-setLang(store.get<Lang>("lang", "he"));
+setLang(store.get<Lang>("lang", "en"));
+setCurrency(store.get<Currency>("currency", "USD"));
+setRates(store.get("rates", null));
 
-const CONCERT = "2027-07-31";
-const UNTOLD: [string, string] = ["2027-08-05", "2027-08-09"];
 const addDays = (iso: string, n: number) =>
   new Date(Date.parse(iso + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const cityName = (s: { he: string; en: string }) => (getLang() === "he" ? s.he : s.en);
 const LEG_SLOT: Record<LegId, number> = { coupleOut: 1, coupleToStop: 2, familyToStop: 3, stopToClj: 4, return: 5 };
-const legLabel = (id: LegId, city: string) => tLeg(id, { city });
+const place = (code: string) => placeName(code, getLang());
+const hubCode = () => codes(state.settings.hub)[0] ?? "";
+const legLabel = (id: LegId, city: string) =>
+  tLeg(id, { city, home: place(state.settings.home), hub: place(hubCode()), dest: place(state.settings.dest) });
 
 async function openUrl(url: string) {
   if (isNative()) await Browser.open({ url });
@@ -101,7 +108,7 @@ function rows(): Row[] {
       itinerary: it,
     });
   }
-  for (const r of RECORDED) {
+  for (const r of recordedFor(state.settings)) {
     out.push({
       key: "r-" + r.en,
       name: cityName(r),
@@ -122,12 +129,15 @@ function render() {
   app.innerHTML = `
   <header>
     <div>
-      <h1>${t("title")}</h1>
-      <p class="sub">${t("subtitle")}</p>
+      <h1>${esc(state.settings.tripName || t("title"))}</h1>
+      <p class="sub">${esc(subtitle())}</p>
     </div>
-    <div class="head-act">${countdown()}<button class="lang" id="lang">${getLang() === "he" ? "EN" : "עב"}</button></div>
+    <div class="head-act">${countdown()}<select id="cur" aria-label="${t("currency")}">${CURRENCIES.map((c) => `<option ${c === getCurrency() ? "selected" : ""}>${c}</option>`).join("")}</select><button class="lang" id="lang">${getLang() === "he" ? "EN" : "עב"}</button></div>
   </header>
 
+  ${state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.build })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : ""}
+
+  ${rateLine()}
   <section class="kpis">
     <div class="kpi"><span class="label">${t("bestNow")}</span><span class="value">${best ? usd(best.total) : "—"}</span>
       <span class="hint">${best ? esc(best.name) + (best.recorded ? " · " + t("recorded") : "") : ""}</span></div>
@@ -173,9 +183,16 @@ function render() {
   ${hotelsCard()}
 
   <p class="muted small">${t("note")}</p>
+  <p class="muted small">v1.0.${BUILD}</p>
   <div class="tip" id="tip" hidden></div>
   ${state.toast ? `<div class="toast">${esc(state.toast)}</div>` : ""}`;
   bind();
+}
+
+function subtitle(): string {
+  const S = state.settings;
+  const arrow = getLang() === "he" ? " ← " : " → ";
+  return [place(S.home), place(hubCode()), t("stopover"), place(S.dest) + (S.destEventName ? ` (${S.destEventName})` : "")].join(arrow);
 }
 
 function timeline(it: Itinerary | null): string {
@@ -183,7 +200,7 @@ function timeline(it: Itinerary | null): string {
   const city = it ? cityName(it.stopover) : t("stopover");
   const meetMid = legsFor(S).coupleToStop.dates[0] ?? S.meetFrom;
   const d = (l: LegId, fallback: string) => it?.legs[l]?.depDate ?? fallback;
-  const startIso = addDays(S.coupleOutDate, -1), endIso = addDays(S.returnDate, 1);
+  const startIso = addDays(S.hubOutDate, -1), endIso = addDays(S.returnDate, 1);
   const start = Date.parse(startIso), end = Date.parse(endIso);
   const W = 340, x0 = 8, x1 = W - 8;
   const rtl = getLang() === "he";
@@ -191,29 +208,28 @@ function timeline(it: Itinerary | null): string {
     const f = Math.min(1, Math.max(0, (Date.parse(iso) - start) / (end - start)));
     return rtl ? x1 - f * (x1 - x0) : x0 + f * (x1 - x0);
   };
-  const inRange = (iso: string) => iso > startIso && iso < endIso;
-  const coupleStops: [string, string][] = [[d("coupleOut", S.coupleOutDate), getLang() === "he" ? "לונדון" : "London"]];
-  if (inRange(CONCERT)) coupleStops.push([CONCERT, "J.Lo"]);
-  coupleStops.push([d("coupleToStop", meetMid), city]);
-  const cljDay = d("stopToClj", S.cljBy.slice(0, 10));
+  const inRange = (iso: string) => !!iso && iso > startIso && iso < endIso;
+  const hubStops: [string, string][] = [[d("coupleOut", S.hubOutDate), place(hubCode())]];
+  if (S.hubEventName && inRange(S.hubEventDate)) hubStops.push([S.hubEventDate, S.hubEventName]);
+  hubStops.push([d("coupleToStop", meetMid), city]);
+  const destDay = d("stopToClj", S.destBy.slice(0, 10));
   const lanes = [
-    { y: 34, name: `${t("couple")} (${S.couplePax})`, stops: coupleStops },
-    ...(S.familyPax > 0 ? [{ y: 92, name: `${t("family")} (${S.familyPax})`, stops: [[d("familyToStop", meetMid), city]] as [string, string][] }] : []),
-    { y: 150, name: `${t("everyone")} (${S.couplePax + S.familyPax})`, stops: [[cljDay, getLang() === "he" ? "קלוז'" : "Cluj"], [S.returnDate, getLang() === "he" ? "תל אביב" : "Tel Aviv"]] as [string, string][] },
+    { y: 34, name: `${t("couple", { hub: place(hubCode()) })} (${S.hubPax})`, stops: hubStops },
+    ...(S.homePax > 0 ? [{ y: 92, name: `${t("family", { home: place(S.home) })} (${S.homePax})`, stops: [[d("familyToStop", meetMid), city]] as [string, string][] }] : []),
+    { y: 150, name: `${t("everyone")} (${S.hubPax + S.homePax})`, stops: [[destDay, place(S.dest)], [S.returnDate, place(S.home)]] as [string, string][] },
   ];
-  if (inRange(UNTOLD[0])) lanes[lanes.length - 1].stops.splice(1, 0, [UNTOLD[0], "UNTOLD"]);
+  const stayFrom = S.destBy.slice(0, 10);
+  if (S.destEventName) lanes[lanes.length - 1].stops.splice(1, 0, [stayFrom, S.destEventName]);
   const span = Math.max(1, Math.round((end - start) / 86_400_000));
   const step = Math.max(1, Math.ceil(span / 5));
   const ticks: string[] = [];
   for (let k = 1; k < span; k += step) ticks.push(addDays(startIso, k));
-  const band = inRange(UNTOLD[0])
-    ? `<rect x="${Math.min(x(UNTOLD[0]), x(UNTOLD[1]))}" y="134" width="${Math.abs(x(UNTOLD[1]) - x(UNTOLD[0]))}" height="32" rx="6" class="band"/>`
-    : "";
+  const band = `<rect x="${Math.min(x(stayFrom), x(S.returnDate))}" y="134" width="${Math.abs(x(S.returnDate) - x(stayFrom))}" height="32" rx="6" class="band"/>`;
   return `<svg viewBox="0 0 ${W} 202" class="timeline" direction="ltr" role="img" aria-label="${t("timeline")}">
     ${band}
     ${lanes
       .map(
-        (ln) => `<text x="${rtl ? x1 : x0}" y="${ln.y - 14}" class="lane" direction="${rtl ? "rtl" : "ltr"}" text-anchor="${rtl ? "start" : "start"}">${esc(ln.name)}</text>
+        (ln) => `<text x="${rtl ? x1 : x0}" y="${ln.y - 14}" class="lane" direction="${rtl ? "rtl" : "ltr"}" text-anchor="start">${esc(ln.name)}</text>
       <line x1="${x0}" x2="${x1}" y1="${ln.y}" y2="${ln.y}" class="track"/>
       ${ln.stops
         .map(([iso, label], i) => `<circle cx="${x(iso)}" cy="${ln.y}" r="5" class="dot"><title>${shortDate(iso)} ${esc(label)}</title></circle>
@@ -227,44 +243,62 @@ function timeline(it: Itinerary | null): string {
 
 function settingsSummary(): string {
   const S = state.settings;
-  return `${shortDate(S.coupleOutDate)} – ${shortDate(S.returnDate)} · ${S.couplePax + S.familyPax} ${t("travellers")}`;
+  return `${shortDate(S.hubOutDate)}.${S.hubOutDate.slice(2, 4)} – ${shortDate(S.returnDate)}.${S.returnDate.slice(2, 4)} · ${S.hubPax + S.homePax} ${t("travellers")}`;
 }
 
 function settingsForm(): string {
   const S = state.settings;
-  const date = (k: keyof TripSettings, label: string, type = "date") =>
-    `<label class="field"><span>${label}</span><input type="${type}" data-set="${k}" value="${esc(String(S[k]))}"></label>`;
+  const field = (k: keyof TripSettings, label: string, type = "date", extra = "") =>
+    `<label class="field"><span>${label}</span><input type="${type}" data-set="${k}" value="${esc(String(S[k]))}" ${extra}></label>`;
   const num = (k: keyof TripSettings, label: string, min: number, max: number) =>
     `<label class="field"><span>${label}</span><input type="number" inputmode="numeric" min="${min}" max="${max}" data-set="${k}" value="${S[k]}"></label>`;
-  const cities = ALL_STOPOVERS.map(
-    (c) => `<label class="chip"><input type="checkbox" data-city="${c.en}" ${S.stopovers.includes(c.en) ? "checked" : ""}> ${esc(cityName(c))}</label>`,
+  const code = (k: keyof TripSettings, label: string) => field(k, label, "text", 'autocapitalize="characters" spellcheck="false"');
+  const cities = BUILTIN_STOPOVERS.map(
+    (c) => `<label class="chip"><input type="checkbox" data-city="${stopoverId(c)}" ${S.stopovers.includes(stopoverId(c)) ? "checked" : ""}> ${esc(cityName(c))}</label>`,
   ).join("");
   return `<div class="form">
-    ${date("coupleOutDate", t("fCoupleOut"))}
-    ${date("meetFrom", t("fMeetFrom"))}
-    ${date("meetTo", t("fMeetTo"))}
-    ${date("cljBy", t("fCljBy"), "datetime-local")}
-    ${date("returnDate", t("fReturn"))}
-    ${num("couplePax", t("fCouplePax"), 1, 9)}
-    ${num("familyPax", t("fFamilyPax"), 0, 9)}
+    <div class="wide">${field("tripName", t("fTripName"), "text")}</div>
+    ${code("home", t("fHome"))}
+    ${code("dest", t("fDest"))}
+    <div class="wide">${code("hub", t("fHub"))}</div>
+    ${field("hubOutDate", t("fCoupleOut"))}
+    ${field("meetFrom", t("fMeetFrom"))}
+    ${field("meetTo", t("fMeetTo"))}
+    ${field("destBy", t("fCljBy"), "datetime-local")}
+    ${field("returnDate", t("fReturn"))}
+    ${num("hubPax", t("fCouplePax"), 1, 9)}
+    ${num("homePax", t("fFamilyPax"), 0, 9)}
     ${num("meetDaysMin", t("fMeetMin"), 0, 7)}
     ${num("meetDaysMax", t("fMeetMax"), 0, 7)}
+    ${field("hubEventName", t("fHubEvent"), "text")}
+    ${field("hubEventDate", t("fHubEventDate"))}
+    ${field("destEventName", t("fDestEvent"), "text")}
   </div>
   <div class="chips"><span>${t("fCities")}</span>${cities}</div>
+  <div class="form">${`<div class="wide">${code("extraStopovers", t("fExtra"))}</div>`}</div>
   ${state.settingsError ? `<p class="error">${t(state.settingsError as "errMissing")}</p>` : ""}
   <div class="form-actions"><button class="primary" id="save">${t("save")}</button><button class="link" id="reset">${t("reset")}</button></div>`;
 }
 
+function rateLine(): string {
+  const c = getCurrency();
+  if (c === "USD") return "";
+  const r = getRates();
+  if (!r) return `<p class="muted small rate">${t("rateMissing")}</p>`;
+  const sym = c === "EUR" ? "€" : "₪";
+  return `<p class="muted small rate">${t("rateNote", { date: r.date.split("-").reverse().join("."), rate: sym + r[c].toFixed(c === "EUR" ? 3 : 2) })}</p>`;
+}
+
 function countdown(): string {
-  const n = daysUntil(state.settings.coupleOutDate);
+  const n = daysUntil(state.settings.hubOutDate);
   return n > 0 ? `<span class="count">${t("daysLeft", { n })}</span>` : "";
 }
 
 function hotelsCard(): string {
   const S = state.settings;
   const h = hotelLinks(S, getLang());
-  return `<section class="card"><h2>${t("hotels")}</h2>
-    <p class="muted small">${t("hotelsHint", { from: shortDate(S.cljBy.slice(0, 10)), to: shortDate(S.returnDate), n: S.couplePax + S.familyPax, rooms: h.rooms })}</p>
+  return `<section class="card"><h2>${t("hotels", { dest: place(S.dest) })}</h2>
+    <p class="muted small">${t("hotelsHint", { from: shortDate(S.destBy.slice(0, 10)), to: shortDate(S.returnDate), n: S.hubPax + S.homePax, rooms: h.rooms })}</p>
     <div class="form-actions"><button class="book" data-url="${esc(h.booking)}">Booking</button>
     <button class="link" data-url="${esc(h.expedia)}">Expedia</button><button class="link" data-url="${esc(h.google)}">Google Hotels</button></div></section>`;
 }
@@ -279,7 +313,7 @@ function shareSummary(): string {
       if (o) lines.push(`• ${legLabel(l, cityName(it.stopover))}: ${o.from}→${o.to} ${shortDate(o.depDate)}${o.depTime ? " " + o.depTime : ""} ${usd(o.totalUsd)}\n  ${o.bookUrl}`);
     }
   } else {
-    for (const r of RECORDED) lines.push(`• ${cityName(r)}: ${usd(r.totalUsd)}`);
+    for (const r of recordedFor(state.settings)) lines.push(`• ${cityName(r)}: ${usd(r.totalUsd)}`);
   }
   return lines.join("\n");
 }
@@ -338,7 +372,7 @@ function fallbackLinks(leg: LegId, airports: string[]): string {
 }
 
 function detail(r: Row): string {
-  const stop = r.itinerary?.stopover ?? ALL_STOPOVERS.find((s) => r.name.includes(cityName(s)));
+  const stop = r.itinerary?.stopover ?? enabledStopovers(state.settings).find((s) => r.name.includes(cityName(s)));
   const airports = stop?.airports ?? ["OTP"];
   const legs = LEG_ORDER.map((l) => {
     const o = r.itinerary?.legs[l];
@@ -362,40 +396,23 @@ function searchPanel(): string {
 
 // ---------------------------------------------------------------- events
 function bind() {
+  const cur = document.getElementById("cur") as HTMLSelectElement | null;
+  if (cur) cur.onchange = () => {
+    setCurrency(cur.value as Currency);
+    store.set("currency", cur.value);
+    render();
+    void loadRates();
+  };
   document.getElementById("lang")!.onclick = () => {
     const l: Lang = getLang() === "he" ? "en" : "he";
     setLang(l);
     store.set("lang", l);
-    function flash(msg: string) {
-  state.toast = msg;
-  render();
-  setTimeout(() => {
-    state.toast = "";
     render();
-  }, 2500);
-}
-
-onReminderTap(() => {
-  if (!state.busy) void runSearch();
-});
-render();
   };
   document.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((b) => {
     b.onclick = () => {
       state.view = b.dataset.view as State["view"];
-      function flash(msg: string) {
-  state.toast = msg;
-  render();
-  setTimeout(() => {
-    state.toast = "";
-    render();
-  }, 2500);
-}
-
-onReminderTap(() => {
-  if (!state.busy) void runSearch();
-});
-render();
+      render();
     };
   });
   document.querySelectorAll<HTMLElement>("[data-url]").forEach((b) => {
@@ -449,6 +466,10 @@ render();
       (next as any)[k] = inp.type === "number" ? Number(inp.value) : inp.value;
     });
     document.querySelectorAll<HTMLInputElement>("[data-city]").forEach((c) => c.checked && next.stopovers.push(c.dataset.city!));
+    next.home = next.home.trim().toUpperCase();
+    next.dest = next.dest.trim().toUpperCase();
+    next.hub = codes(next.hub).join(",");
+    next.extraStopovers = codes(next.extraStopovers).join(",");
     if (next.meetDaysMax < next.meetDaysMin) next.meetDaysMax = next.meetDaysMin;
     state.settingsError = validate(next);
     if (!state.settingsError) {
@@ -479,55 +500,19 @@ async function runSearch() {
   if (err) {
     state.settingsError = err;
     state.settingsOpen = true;
-    function flash(msg: string) {
-  state.toast = msg;
-  render();
-  setTimeout(() => {
-    state.toast = "";
     render();
-  }, 2500);
-}
-
-onReminderTap(() => {
-  if (!state.busy) void runSearch();
-});
-render();
     return;
   }
   state.busy = true;
   state.log = [];
-  function flash(msg: string) {
-  state.toast = msg;
   render();
-  setTimeout(() => {
-    state.toast = "";
-    render();
-  }, 2500);
-}
-
-onReminderTap(() => {
-  if (!state.busy) void runSearch();
-});
-render();
   const lang = getLang();
   const wizz = new WizzClient(nativeHttp, lang);
   const off = new Set<string>();
   const cache = new Map<string, Offer[]>();
   const say = (m: string) => {
     state.log.push(m);
-    function flash(msg: string) {
-  state.toast = msg;
-  render();
-  setTimeout(() => {
-    state.toast = "";
     render();
-  }, 2500);
-}
-
-onReminderTap(() => {
-  if (!state.busy) void runSearch();
-});
-render();
   };
 
   const one = async (from: string, to: string, date: string, pax: number): Promise<Offer[]> => {
@@ -578,19 +563,7 @@ render();
     }
   } finally {
     state.busy = false;
-    function flash(msg: string) {
-  state.toast = msg;
-  render();
-  setTimeout(() => {
-    state.toast = "";
     render();
-  }, 2500);
-}
-
-onReminderTap(() => {
-  if (!state.busy) void runSearch();
-});
-render();
   }
 }
 
@@ -602,6 +575,28 @@ function flash(msg: string) {
     render();
   }, 2500);
 }
+
+async function loadRates() {
+  const today = new Date().toISOString().slice(0, 10);
+  const have = getRates();
+  if (have && store.get("ratesFetched", "") === today) return;
+  try {
+    const http = isNative() ? nativeHttp : { getJson: (u: string) => fetch(u).then((r) => r.json()) };
+    const r = await fetchRates(http);
+    setRates(r);
+    store.set("rates", r);
+    store.set("ratesFetched", today);
+    render();
+  } catch {
+    /* keep the last known rates (or USD) */
+  }
+}
+void loadRates();
+
+void checkForUpdate().then((u) => {
+  state.update = u;
+  if (u) render();
+});
 
 onReminderTap(() => {
   if (!state.busy) void runSearch();

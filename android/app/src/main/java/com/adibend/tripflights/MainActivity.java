@@ -1,4 +1,4 @@
-package com.adibend.trip2027;
+package com.adibend.tripflights;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

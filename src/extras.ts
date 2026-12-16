@@ -1,7 +1,8 @@
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Share } from "@capacitor/share";
 import { isNative } from "./http";
-import type { TripSettings } from "./trip";
+import { money } from "./currency";
+import { placeName, type TripSettings } from "./trip";
 
 // ---------------------------------------------------------------- price history
 export interface HistoryPoint {
@@ -22,10 +23,10 @@ export function historyChart(points: HistoryPoint[], record: number, label: (iso
   const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.best).toFixed(1)}`).join(" ");
   const yTicks = [lo, (lo + hi) / 2, hi];
   return `<svg viewBox="0 0 ${W} ${H}" class="hist" role="img" direction="ltr">
-    ${yTicks.map((v) => `<line x1="${padX}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${padX - 4}" y="${y(v) + 3}" text-anchor="end" class="tick">$${Math.round(v)}</text>`).join("")}
+    ${yTicks.map((v) => `<line x1="${padX}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${padX - 4}" y="${y(v) + 3}" text-anchor="end" class="tick">${money(v)}</text>`).join("")}
     <line x1="${padX}" x2="${W - 8}" y1="${y(record)}" y2="${y(record)}" class="ref"/>
     <path d="${line}" class="ln"/>
-    ${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.best)}" r="4" class="pt" data-tip="${label(p.time)}: $${Math.round(p.best).toLocaleString("en-US")}"/>`).join("")}
+    ${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.best)}" r="4" class="pt" data-tip="${label(p.time)}: ${money(p.best)}"/>`).join("")}
     <text x="${padX}" y="${H - 2}" class="tick">${label(pts[0].time)}</text>
     ${pts.length > 1 ? `<text x="${W - 8}" y="${H - 2}" text-anchor="end" class="tick">${label(pts[pts.length - 1].time)}</text>` : ""}
   </svg>`;
@@ -33,15 +34,16 @@ export function historyChart(points: HistoryPoint[], record: number, label: (iso
 
 // ---------------------------------------------------------------- hotels
 export function hotelLinks(s: TripSettings, lang: "he" | "en") {
-  const checkin = s.cljBy.slice(0, 10);
+  const checkin = s.destBy.slice(0, 10);
   const checkout = s.returnDate;
-  const adults = s.couplePax + s.familyPax;
+  const adults = s.hubPax + s.homePax;
   const rooms = Math.max(1, Math.ceil(adults / 3));
+  const destName = placeName(s.dest, "en");
   return {
     rooms,
-    booking: `https://www.booking.com/searchresults.${lang === "he" ? "he" : "en-gb"}.html?ss=Cluj-Napoca&checkin=${checkin}&checkout=${checkout}&group_adults=${adults}&no_rooms=${rooms}&group_children=0&nflt=mealplan%3D1`,
-    expedia: `https://www.expedia.com/Hotel-Search?destination=Cluj-Napoca%2C%20Romania&startDate=${checkin}&endDate=${checkout}&rooms=${rooms}&adults=${adults}`,
-    google: `https://www.google.com/travel/search?q=${encodeURIComponent(`hotels Cluj-Napoca ${checkin} ${checkout}`)}&hl=${lang === "he" ? "iw" : "en"}`,
+    booking: `https://www.booking.com/searchresults.${lang === "he" ? "he" : "en-gb"}.html?ss=${encodeURIComponent(destName)}&checkin=${checkin}&checkout=${checkout}&group_adults=${adults}&no_rooms=${rooms}&group_children=0&nflt=mealplan%3D1`,
+    expedia: `https://www.expedia.com/Hotel-Search?destination=${encodeURIComponent(destName)}&startDate=${checkin}&endDate=${checkout}&rooms=${rooms}&adults=${adults}`,
+    google: `https://www.google.com/travel/search?q=${encodeURIComponent(`hotels ${destName} ${checkin} ${checkout}`)}&hl=${lang === "he" ? "iw" : "en"}`,
   };
 }
 
@@ -70,7 +72,7 @@ export async function shareText(title: string, text: string): Promise<"shared" |
 }
 
 // ---------------------------------------------------------------- daily reminder
-const REMINDER_ID = 2027;
+const REMINDER_ID = 7001;
 
 export async function setDailyReminder(on: boolean, time: string, title: string, body: string): Promise<boolean> {
   if (!isNative()) return false;

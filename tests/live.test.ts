@@ -1,0 +1,64 @@
+// Live checks against the real sites. Skipped unless LIVE=1 (CI runs them in a
+// separate, non-blocking job): they tell us early when Google or Wizz change.
+import { describe, expect, it } from "vitest";
+import type { Http } from "../src/http";
+import { DESKTOP_UA } from "../src/http";
+import { searchGoogle } from "../src/google";
+import { WizzClient } from "../src/wizz";
+
+const jar = new Map<string, string>();
+const nodeHttp: Http = {
+  async getText(url, headers = {}) {
+    const r = await fetch(url, { headers: { "User-Agent": DESKTOP_UA, Cookie: cookieHeader(), ...headers } });
+    keep(r);
+    return { status: r.status, text: await r.text() };
+  },
+  async postJson(url, body, headers = {}) {
+    const r = await fetch(url, {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "User-Agent": DESKTOP_UA, "Content-Type": "application/json", Accept: "application/json", Cookie: cookieHeader(), ...headers },
+    });
+    keep(r);
+    const text = await r.text();
+    let json: unknown = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      /* not JSON */
+    }
+    return { status: r.status, json };
+  },
+  async getJson(url) {
+    return (await fetch(url)).json();
+  },
+  async cookie(_url, name) {
+    return jar.get(name);
+  },
+};
+function keep(r: Response) {
+  for (const c of r.headers.getSetCookie?.() ?? []) {
+    const [kv] = c.split(";");
+    const i = kv.indexOf("=");
+    jar.set(kv.slice(0, i).trim(), kv.slice(i + 1).trim());
+  }
+}
+const cookieHeader = () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+
+// A date about two months ahead, so the routes are on sale.
+const ahead = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+
+describe.skipIf(!process.env.LIVE)("live sites", () => {
+  it("Google Flights returns priced flights", async () => {
+    const offers = await searchGoogle(nodeHttp, "TLV", "OTP", ahead, 2, "en");
+    console.log(`Google TLV-OTP ${ahead}: ${offers.length} offers, cheapest $${Math.min(...offers.map((o) => o.totalUsd))}`);
+    expect(offers.length).toBeGreaterThan(0);
+    expect(offers[0].totalUsd).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("Wizz Air timetable returns fares", async () => {
+    const offers = await new WizzClient(nodeHttp, "en").search("TLV", "OTP", ahead, 2);
+    console.log(`Wizz TLV-OTP ${ahead}: ${offers.length} offers`);
+    expect(Array.isArray(offers)).toBe(true);
+  }, 60_000);
+});

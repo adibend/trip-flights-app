@@ -16,7 +16,7 @@ describe("legsFor", () => {
     expect(L.stopToClj.pax).toBe(5);
   });
   it("follows the user's own dates", () => {
-    const L = legsFor({ ...DEFAULT_SETTINGS, coupleOutDate: "2027-07-20", meetFrom: "2027-07-25", meetTo: "2027-07-26", cljBy: "2027-07-28T12:00", returnDate: "2027-08-01" });
+    const L = legsFor({ ...DEFAULT_SETTINGS, hubOutDate: "2027-07-20", meetFrom: "2027-07-25", meetTo: "2027-07-26", destBy: "2027-07-28T12:00", returnDate: "2027-08-01" });
     expect(L.coupleOut.dates).toEqual(["2027-07-20"]);
     expect(L.familyToStop.dates).toEqual(["2027-07-25", "2027-07-26"]);
     expect(L.stopToClj.dates).toEqual(["2027-07-26", "2027-07-27", "2027-07-28"]);
@@ -57,7 +57,7 @@ describe("combine", () => {
 describe("buildItineraries", () => {
   it("searches only the chosen cities and sorts by score", async () => {
     const seen = new Set<string>();
-    const res = await buildItineraries({ ...DEFAULT_SETTINGS, stopovers: ["Bucharest", "Rome"] }, async (from, to, dates, pax) => {
+    const res = await buildItineraries({ ...DEFAULT_SETTINGS, stopovers: ["OTP", "FCO"] }, async (from, to, dates, pax) => {
       to.forEach((t) => seen.add(t));
       const price = to.includes("FCO") || from.includes("FCO") ? 200 : 100;
       return from.flatMap((f) => to.map((t) => o(f, t, dates[dates.length - 1] === "2027-08-05" ? "2027-08-04" : "2027-08-02", price, { pax })));

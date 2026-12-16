@@ -8,10 +8,10 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
-    namespace = "com.adibend.trip2027"
+    namespace = "com.adibend.tripflights"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.adibend.trip2027"
+        applicationId "com.adibend.tripflights"
         minSdkVersion rootProject.ext.minSdkVersion
         // CI passes its run number so every new APK installs over the previous one.
         def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()

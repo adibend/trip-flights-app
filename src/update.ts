@@ -1,0 +1,28 @@
+import { CapacitorHttp } from "@capacitor/core";
+import { isNative } from "./http";
+
+/** Build number baked in by CI (GITHUB_RUN_NUMBER); "0" for local builds. */
+export const BUILD = Number(import.meta.env.VITE_BUILD ?? 0);
+export const REPO = "adibend/trip-flights-app";
+export const APK_URL = `https://github.com/${REPO}/releases/latest/download/trip-flights.apk`;
+const VERSION_URL = `https://github.com/${REPO}/releases/latest/download/version.json`;
+
+export interface UpdateInfo {
+  build: number;
+  apkUrl: string;
+}
+
+/** Asks the "latest" GitHub release whether a newer APK exists. */
+export async function checkForUpdate(current = BUILD): Promise<UpdateInfo | null> {
+  if (!isNative() || !current) return null;
+  try {
+    const r = await CapacitorHttp.get({ url: VERSION_URL, headers: { Accept: "application/json" } });
+    const data = typeof r.data === "string" ? JSON.parse(r.data) : r.data;
+    return isNewer(data, current) ? { build: Number(data.build), apkUrl: APK_URL } : null;
+  } catch {
+    return null; // offline or no release yet
+  }
+}
+
+export const isNewer = (data: unknown, current: number) =>
+  !!data && typeof data === "object" && Number((data as { build?: unknown }).build) > current;

@@ -9,15 +9,17 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  VITE_BUILD: ${{ github.run_number }}
+
 jobs:
   web:
+    name: Unit tests + web build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -34,31 +36,25 @@ jobs:
         with:
           name: web
           path: dist
-      - name: Package for GitHub Pages
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: dist
 
-  pages:
-    needs: web
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+  live-check:
+    name: Live check (Google Flights, Wizz Air)
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    continue-on-error: true # the sites can rate-limit cloud IPs; this is a warning, not a gate
     steps:
-      - uses: actions/configure-pages@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          enablement: true
-      - id: deploy
-        uses: actions/deploy-pages@v5
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Query the real sites with the app's parsers
+        run: LIVE=1 npx vitest run tests/live.test.ts
 
   android:
+    name: Build APK
     needs: web
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -70,7 +66,7 @@ jobs:
         with:
           name: web
           path: dist
-      - name: Copy the web app into the Android project
+      - name: Copy the web app and plugins into the Android project
         run: npx cap sync android
       - uses: actions/setup-java@v6
         with:
@@ -80,23 +76,98 @@ jobs:
       - name: Build APK
         working-directory: android
         run: ./gradlew assembleDebug --stacktrace
-      - name: Android unit tests
+      - name: Android unit tests and lint
         working-directory: android
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew testDebugUnitTest lintDebug
       - name: Name the APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk trip-2027.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk trip-flights.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: trip-2027-apk
-          path: trip-2027.apk
-      - name: Publish the "latest" release
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+          name: apk
+          path: trip-flights.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-reports
+          path: android/app/build/reports
+
+  emulator:
+    name: Install and run on an Android emulator
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Enable KVM
         run: |
-          notes="Build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::7}. On your phone, download trip-2027.apk and open it to install."
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk
+      - name: Smoke test the APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash .github/emulator/smoke.sh trip-flights.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: emulator-results
+          path: emulator-out
+
+  release:
+    name: Publish APK
+    needs: [ android, emulator ]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk
+      - uses: actions/download-artifact@v8
+        with:
+          name: emulator-results
+          path: emulator-out
+      - name: Publish the "latest" release
+        run: |
+          echo "{\"build\": ${GITHUB_RUN_NUMBER}, \"sha\": \"${GITHUB_SHA::7}\"}" > version.json
+          files="trip-flights.apk version.json"
+          for f in emulator-out/screen-en.png emulator-out/screen-he.png; do [ -f "$f" ] && files="$files $f"; done
+          notes="Build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7}). Tested on an Android 14 emulator. On your phone: download trip-flights.apk and open it to install. Installed apps show an Update button when a newer build is published."
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload latest trip-2027.apk --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit latest --notes "$notes" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
+            gh release upload latest $files --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit latest --title "Trip Flights (build ${GITHUB_RUN_NUMBER})" --notes "$notes" --repo "$GITHUB_REPOSITORY"
           else
-            gh release create latest trip-2027.apk --title "Trip 2027 (latest)" --notes "$notes" \
+            gh release create latest $files --title "Trip Flights (build ${GITHUB_RUN_NUMBER})" --notes "$notes" \
               --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
           fi
+          # Old asset name from the first build.
+          gh release delete-asset latest trip-2027.apk --yes --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+
+  pages:
+    name: Deploy web version (gh-pages branch)
+    needs: [ web, emulator ]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: web
+          path: site
+      - name: Push the build to gh-pages
+        run: |
+          cd site
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Deploy ${GITHUB_SHA::7} (build ${GITHUB_RUN_NUMBER})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
