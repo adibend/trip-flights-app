@@ -60,6 +60,22 @@ describe.skipIf(!process.env.LIVE)("live sites", () => {
       consent: /consent\.google/.test(r.text), ds1: r.text.indexOf("ds:1") }));
   }, 60_000);
 
+  it("Google Flights URL variants (diagnostics)", async () => {
+    const { encodeTfs } = await import("../src/tfs");
+    const tfs = encodeURIComponent(encodeTfs([{ date: ahead, from: "TLV", to: "WAW" }], 2));
+    const variants: Record<string, string> = {
+      plain: `https://www.google.com/travel/flights?tfs=${tfs}&hl=en-US&curr=USD`,
+      search: `https://www.google.com/travel/flights/search?tfs=${tfs}&hl=en-US&curr=USD`,
+      tfu: `https://www.google.com/travel/flights/search?tfs=${tfs}&tfu=EgYIABABGAA&hl=en-US&curr=USD`,
+      gl: `https://www.google.com/travel/flights/search?tfs=${tfs}&hl=en&gl=us&curr=USD`,
+    };
+    for (let round = 0; round < 3; round++)
+      for (const [name, url] of Object.entries(variants)) {
+        const r = await nodeHttp.getText(url, { "Accept-Language": "en-US,en;q=0.9" });
+        console.log(`variant ${name} #${round}: ${r.status} title=${r.text.match(/<title>([^<]*)/)?.[1]} ds1=${r.text.includes('class="ds:1"')}`);
+      }
+  }, 120_000);
+
   it("Google Flights returns priced flights (several routes, like the app)", async () => {
     let total = 0;
     for (const [f, t] of [["TLV", "WAW"], ["TLV", "OTP"], ["OTP", "CLJ"]]) {
