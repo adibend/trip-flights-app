@@ -49,12 +49,12 @@
    ],
    "extraHubs": "",
    "autoHubs": false,
-   "hubDirect": false,
+   "hubDirect": true,
    "destEvent": "UNTOLD"
   },
   "rules": {
-   "directOnly": false,
-   "maxStops": 1,
+   "directOnly": true,
+   "maxStops": 0,
    "earliest": "05:00",
    "latest": "23:59"
   }

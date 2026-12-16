@@ -22,7 +22,7 @@ export interface Rules {
   earliest: string; // HH:MM, departure no earlier than
   latest: string; // HH:MM, departure no later than
 }
-export const DEFAULT_RULES: Rules = { directOnly: false, maxStops: 2, earliest: "00:00", latest: "23:59" };
+export const DEFAULT_RULES: Rules = { directOnly: true, maxStops: 0, earliest: "00:00", latest: "23:59" };
 
 export type Sources = Record<Source, boolean>;
 export const DEFAULT_SOURCES: Sources = { google: true, wizz: true, ryanair: true };

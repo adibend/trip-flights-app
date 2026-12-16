@@ -99,7 +99,19 @@ function loadTrips(): Trip[] {
     x: { ...defaultTripExtras(), ...x.x },
   } as Trip);
   const stored = store.get<Stored[] | null>("trips", null);
-  if (stored?.length) return stored.map(fix);
+  if (stored?.length) {
+    const trips = stored.map(fix);
+    // Once: direct flights only for every saved trip (the planned routes are all flown nonstop).
+    if (!store.get<boolean>("directV1", false)) {
+      for (const tr of trips) {
+        tr.rules = { ...tr.rules, directOnly: true, maxStops: 0 };
+        tr.multi = { ...tr.multi, hubDirect: true };
+      }
+      store.set("directV1", true);
+      store.set("trips", trips);
+    }
+    return trips;
+  }
   const old = store.get<TripSettings | null>("settings", null);
   if (old) return [fix({ kind: "group", name: old.tripName || "London & UNTOLD", group: old, history: store.get("history", []), lowest: store.get("lowest", 2059) })];
   return [newTrip("simple", "")];
@@ -300,7 +312,7 @@ function rulesForm(): string {
   const r = trip().rules;
   return `<h3 class="sub-h">${t("rules")}</h3><div class="form">
     <label class="field check wide"><input type="checkbox" id="r-direct" ${r.directOnly ? "checked" : ""}> ${t("directOnly")}</label>
-    <label class="field"><span>${t("maxStops")}</span><input type="number" inputmode="numeric" min="0" max="3" id="r-stops" value="${r.maxStops}"></label>
+    <label class="field"><span>${t("maxStops")}</span><input type="number" inputmode="numeric" min="0" max="3" id="r-stops" value="${r.directOnly ? 0 : r.maxStops}" ${r.directOnly ? "disabled" : ""}></label>
     <span></span>
     <label class="field"><span>${t("earliest")}</span><input type="time" id="r-earliest" value="${r.earliest}"></label>
     <label class="field"><span>${t("latest")}</span><input type="time" id="r-latest" value="${r.latest}"></label>
@@ -511,6 +523,11 @@ interface Row {
 
 const placesOf = (codes: string[]) => [...new Set(codes.map(place))].join("/");
 const allGroups = (l: PlanLeg) => l.groups.length === M().groups.length && M().groups.length > 1;
+/** One line for a tap/hover tip: who flies where, when, with whom, stops and price. */
+const legTip = (l: PlanLeg) => {
+  const o = l.offer!;
+  return `${legName(l)} · ${shortDate(o.depDate)}${o.depTime ? " " + o.depTime : ""} · ${o.airlines.join("/")} · ${o.stops ? t("stopsN", { n: o.stops }) : t("stops0")} · ${usd(o.totalUsd)}`;
+};
 const legName = (l: PlanLeg) => `${allGroups(l) ? t("everyone") : l.groups.join(" + ")}: ${placesOf(l.from)}${arrow()}${placesOf(l.to)}`;
 const KIND_LABEL = (k: LegKind) => t(({ via: "kindVia", toHub: "kindToHub", toDest: "kindToDest", home: "kindHome" } as const)[k]);
 
@@ -573,7 +590,7 @@ function groupOptions(all: Row[]): string {
   return `<section class="card"><h2>${t("threeOptions")}</h2><div class="opts">${top.map((r, i) => `<div class="opt ${i === 0 ? "best" : ""}">
     <div class="opt-head"><span class="opt-n">${i + 1}</span><span class="opt-tag">${t("stopoverIn", { city: esc(r.name) })}</span><b>${usd(r.total)}</b></div>
     ${i ? `<p class="muted small">${t("moreThan", { d: usd(r.total - base) })}</p>` : ""}
-    ${r.plan!.legs.filter((l) => l.offer).map((l) => `<div class="opt-leg"><span>${esc(legName(l))} · ${shortDate(l.offer!.depDate)}${l.offer!.depTime ? " " + l.offer!.depTime : ""} · ${esc(l.offer!.airlines.join("/"))} · ${usd(l.offer!.totalUsd)}</span>
+    ${r.plan!.legs.filter((l) => l.offer).map((l) => `<div class="opt-leg"><span>${esc(legName(l))} · ${shortDate(l.offer!.depDate)}${l.offer!.depTime ? " " + l.offer!.depTime : ""} · ${esc(l.offer!.airlines.join("/"))} · ${l.offer!.stops ? t("stopsN", { n: l.offer!.stops }) : t("stops0")} · ${usd(l.offer!.totalUsd)}</span>
       <button class="book" data-url="${esc(l.offer!.bookUrl)}">${t("book")}</button></div>`).join("")}</div>`).join("")}</div></section>`;
 }
 
@@ -588,7 +605,7 @@ function mapCard(): string {
   if (top.length) {
     top.forEach((p, i) => p.legs.forEach((l) => {
       if (!l.offer) return;
-      routes.push({ from: l.offer.from, to: l.offer.to, slot: i + 1, dashed: l.kind === "home" });
+      routes.push({ from: l.offer.from, to: l.offer.to, slot: i + 1, dashed: l.kind === "home", tip: `${cityName(p.hub)}: ${legTip(l)}` });
       mark([l.offer.from]);
       mark([l.offer.to]);
     }));
@@ -617,34 +634,39 @@ function timeline(p: Plan | null): string {
   const m = M();
   const city = p ? cityName(p.hub) : t("stopover");
   const legOf = (kind: LegKind, gName?: string) => p?.legs.find((l) => l.kind === kind && (!gName || l.groups.includes(gName)))?.offer;
+  const legFull = (kind: LegKind, gName?: string) => p?.legs.find((l) => l.kind === kind && l.offer && (!gName || l.groups.includes(gName)));
+  const tipOf = (kind: LegKind, gName?: string) => { const l = legFull(kind, gName); return l ? legTip(l) : ""; };
   const firstVia = m.groups.map((g) => g.viaDate).filter(Boolean).sort()[0];
   const startIso = addDays(firstVia && firstVia < m.meetFrom ? firstVia : m.meetFrom, -1), endIso = addDays(m.returnTo, 1);
   const start = Date.parse(startIso), end = Date.parse(endIso);
   const rtl = getLang() === "he";
-  const W = 340, x0 = 8, x1 = W - 8, laneH = 58;
+  const W = 340, x0 = 14, x1 = W - 14, laneH = 76;
   const x = (iso: string) => {
     const f = Math.min(1, Math.max(0, (Date.parse(iso) - start) / (end - start)));
     return rtl ? x1 - f * (x1 - x0) : x0 + f * (x1 - x0);
   };
   const inRange = (iso: string) => !!iso && iso > startIso && iso < endIso;
   const meetMid = m.meetFrom;
+  type Stop = [iso: string, label: string, tip: string];
   const lanes = m.groups.map((g, i) => {
-    const stops: [string, string][] = [];
+    const stops: Stop[] = [];
     if (codeList(g.via).length) {
-      stops.push([legOf("via", g.name)?.depDate ?? g.viaDate, placesOf(codeList(g.via))]);
-      if (g.viaEvent && inRange(g.viaEventDate)) stops.push([g.viaEventDate, g.viaEvent]);
+      stops.push([legOf("via", g.name)?.depDate ?? g.viaDate, placesOf(codeList(g.via)), tipOf("via", g.name)]);
+      if (g.viaEvent && inRange(g.viaEventDate)) stops.push([g.viaEventDate, g.viaEvent, `${g.viaEvent} · ${shortDate(g.viaEventDate)}`]);
     }
-    stops.push([legOf("toHub", g.name)?.depDate ?? meetMid, city]);
+    stops.push([legOf("toHub", g.name)?.depDate ?? meetMid, city, tipOf("toHub", g.name)]);
     return { y: 34 + i * laneH, name: `${g.name} (${paxOf(g)})`, stops };
   });
   const yAll = 34 + m.groups.length * laneH;
   const destDay = legOf("toDest")?.depDate ?? m.destBy.slice(0, 10);
   const homeDay = legOf("home")?.depDate ?? m.returnFrom;
-  const allStops: [string, string][] = [[destDay, placesOf(codeList(m.dest))]];
-  if (m.destEvent) allStops.push([m.destBy.slice(0, 10), m.destEvent]);
-  allStops.push([homeDay, t("home")]);
-  lanes.push({ y: yAll, name: `${t("everyone")} (${totalPax(m)})`, stops: allStops });
-  const H = yAll + 52;
+  const allStops: Stop[] = [[destDay, placesOf(codeList(m.dest)), tipOf("toDest")]];
+  if (m.destEvent) allStops.push([m.destBy.slice(0, 10), m.destEvent, `${m.destEvent} · ${shortDate(m.destBy.slice(0, 10))}`]);
+  allStops.push([homeDay, t("home"), tipOf("home")]);
+  // "Everyone" is the groups together, so show the sum: 7 = 2 + 5.
+  const sum = m.groups.length > 1 ? ` = ${m.groups.map((g) => paxOf(g)).join(" + ")}` : "";
+  lanes.push({ y: yAll, name: `${t("everyone")} (${totalPax(m)}${sum})`, stops: allStops });
+  const H = yAll + 76;
   const span = Math.max(1, Math.round((end - start) / 86_400_000));
   const step = Math.max(1, Math.ceil(span / 5));
   const ticks: string[] = [];
@@ -655,8 +677,10 @@ function timeline(p: Plan | null): string {
     ${band}
     ${lanes.map((ln) => `<text x="${rtl ? x1 : x0}" y="${ln.y - 14}" class="lane" direction="${rtl ? "rtl" : "ltr"}" text-anchor="start">${esc(ln.name)}</text>
       <line x1="${x0}" x2="${x1}" y1="${ln.y}" y2="${ln.y}" class="track"/>
-      ${ln.stops.map(([iso, label], i) => `<circle cx="${x(iso)}" cy="${ln.y}" r="5" class="dot"><title>${shortDate(iso)} ${esc(label)}</title></circle>
-        <text x="${x(iso)}" y="${ln.y + 18 + (i % 2) * 11}" text-anchor="middle" class="stop" direction="${rtl ? "rtl" : "ltr"}">${esc(label)}</text>`).join("")}`).join("")}
+      ${ln.stops.map(([iso, label, tip], i) => `<circle cx="${x(iso)}" cy="${ln.y}" r="5" class="dot"/>
+        <text x="${x(iso)}" y="${ln.y + 17 + (i % 2) * 22}" text-anchor="middle" class="stop-date">${shortDate(iso)}</text>
+        <text x="${x(iso)}" y="${ln.y + 28 + (i % 2) * 22}" text-anchor="middle" class="stop" direction="${rtl ? "rtl" : "ltr"}">${esc(label)}</text>
+        <circle cx="${x(iso)}" cy="${ln.y}" r="14" class="hit" data-tip="${esc(tip || `${shortDate(iso)} ${label}`)}"/>`).join("")}`).join("")}
     ${ticks.map((iso) => `<text x="${x(iso)}" y="${H - 4}" text-anchor="middle" class="tick">${shortDate(iso)}</text>`).join("")}
   </svg>`;
 }
@@ -828,7 +852,7 @@ function readRules(): Rules {
   const r = trip().rules;
   return {
     directOnly: v("r-direct")?.checked ?? r.directOnly,
-    maxStops: Math.max(0, Math.min(3, Number(v("r-stops")?.value ?? r.maxStops))),
+    maxStops: (v("r-direct")?.checked ?? r.directOnly) ? 0 : Math.max(0, Math.min(3, Number(v("r-stops")?.value ?? r.maxStops))),
     earliest: v("r-earliest")?.value || "00:00",
     latest: v("r-latest")?.value || "23:59",
   };
@@ -977,7 +1001,17 @@ function bind() {
       store.set("sources", state.sources);
     };
   });
+  const rDirect = document.getElementById("r-direct") as HTMLInputElement | null;
+  const rStops = document.getElementById("r-stops") as HTMLInputElement | null;
+  if (rDirect && rStops) rDirect.onchange = () => {
+    rStops.disabled = rDirect.checked;
+    if (rDirect.checked) rStops.value = "0";
+    else if (rStops.value === "0") rStops.value = "1";
+  };
   const tip = document.getElementById("tip");
+  // A tip stays until the next tap elsewhere or a scroll (touch screens have no "leave").
+  document.onpointerdown = (e) => { if (tip && !(e.target as Element).closest?.("[data-tip]")) tip.hidden = true; };
+  window.onscroll = () => tip && (tip.hidden = true);
   document.querySelectorAll<SVGElement | HTMLElement>("[data-tip]").forEach((el) => {
     const show = (ev: PointerEvent) => {
       if (!tip) return;

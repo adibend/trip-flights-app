@@ -10,6 +10,7 @@ export interface MapRoute {
   to: string;
   slot: number; // color slot (1..5)
   dashed?: boolean;
+  tip?: string; // shown on tap / hover: the leg, date, airline, price
 }
 export interface MapPlace {
   code: string;
@@ -38,7 +39,10 @@ export function routeMap(routes: MapRoute[], places: MapPlace[], width = 340, he
     const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
     const bend = 0.18 * len * (n % 2 ? -1 : 1) * (1 + Math.floor(n / 2) * 0.6);
     const cx = mx - (dy / len) * bend, cy = my + (dx / len) * bend;
-    return `<path d="M${a[0].toFixed(1)},${a[1].toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}" class="route s${r.slot}${r.dashed ? " dashed" : ""}"/>`;
+    const d = `M${a[0].toFixed(1)},${a[1].toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}`;
+    const line = `<path d="${d}" class="route s${r.slot}${r.dashed ? " dashed" : ""}"/>`;
+    // A wide invisible copy makes the thin line easy to tap.
+    return r.tip ? `${line}<path d="${d}" class="route-hit" data-tip="${esc(r.tip)}"/>` : line;
   }).join("");
   const labelled = new Set<string>();
   const dots = places.filter((p) => COORDS[p.code]).map((p) => {

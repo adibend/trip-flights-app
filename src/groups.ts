@@ -104,7 +104,7 @@ export function defaultMulti(): MultiTrip {
     ],
     dest: "CLJ", meetFrom: "2027-08-01", meetTo: "2027-08-04", meetDaysMin: 1, meetDaysMax: 2,
     destBy: "2027-08-05T10:00", returnFrom: "2027-08-09", returnTo: "2027-08-09",
-    hubs: ["OTP", "MXP", "FCO", "BUD", "VIE", "ATH", "LCA"], extraHubs: "", autoHubs: false, hubDirect: false, destEvent: "UNTOLD",
+    hubs: ["OTP", "MXP", "FCO", "BUD", "VIE", "ATH", "LCA"], extraHubs: "", autoHubs: false, hubDirect: true, destEvent: "UNTOLD",
   };
 }
 

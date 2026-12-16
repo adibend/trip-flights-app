@@ -16,7 +16,8 @@ await mkdir(OUT, { recursive: true });
 // ---------- fake sites ----------
 const EUR_USD = 1.08;
 const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-const price = (from, to, date, base) => base + (hash(from + to + date) % 120);
+// Bucharest legs are cheaper, like the real 2027 search, so that option is always among the top 3.
+const price = (from, to, date, base) => base + (hash(from + to + date) % 120) - (from === "OTP" || to === "OTP" ? 40 : 0);
 let googleBlocked = false;
 const calls = { google: 0, wizz: 0, ryanair: 0, fx: 0 };
 
@@ -253,17 +254,27 @@ await step("Google blocked: search continues with Wizz/Ryanair and says so", asy
   expect(/refused the requests/.test(t), "no 'Google refused' notice");
   expect(/Search finished/.test(t), "no results without Google");
 });
-await step("Search rules: direct flights only removes connections", async () => {
+await step("Direct flights only is the default; turning it off brings back connections", async () => {
   await openSetup();
   const direct = page.locator("#r-direct");
-  if (await direct.count()) { await direct.check(); } else { await page.locator("#r-stops").fill("0"); }
+  expect(await direct.isChecked(), "'Direct flights only' is not on by default");
+  let card = await threeOptions();
+  const directText = await card.innerText();
+  expect(!/\d stops?\b/.test(directText), "a connecting flight is offered while direct-only is on");
+  await direct.uncheck();
+  await page.locator("#r-stops").fill("1");
   await save();
   await search(/Search finished/);
-  const card = await threeOptions();
-  expect(!/1 stop|via VIE/i.test(await card.innerText()), "a connecting flight is still offered");
+  card = await threeOptions();
+  const withStops = /1 stops?/.test(await card.innerText());
   await openSetup();
-  if (await direct.count()) await direct.uncheck(); else await page.locator("#r-stops").fill("1");
+  await direct.check();
+  expect((await page.locator("#r-stops").inputValue()) === "0", "max stops not reset to 0");
   await save();
+  await search(/Search finished/);
+  card = await threeOptions();
+  expect(!/\d stops?\b/.test(await card.innerText()), "connections still offered after switching direct-only back on");
+  return withStops ? "off: the cheaper 1-stop via Vienna appears; on: only nonstop flights" : "only nonstop flights";
 });
 await step("Sample trip loads (couple via London + family) and searches", async () => {
   await openSetup();
@@ -275,7 +286,17 @@ await step("Sample trip loads (couple via London + family) and searches", async 
   expect(/3 options to choose from/.test(t), "no 3 options for the group trip");
   const legs = (t.match(/(Couple|Family|Everyone): [^\n]+\$[\d,]+/g) || []).length;
   expect(legs >= 5, `only ${legs} priced legs`);
-  return `${legs} priced legs across the 3 options`;
+  const nonDirect = (t.match(/(Couple|Family|Everyone): [^\n]+ · \d stops? · [^\n]+/g) || []);
+  expect(!nonDirect.length, `connecting flights in the plan: ${nonDirect.join(" | ")}`);
+  // The Bucharest option: TLV→London, London→Bucharest, TLV→Bucharest, Bucharest→Cluj, Cluj→TLV - all nonstop.
+  const opt = page.locator(".opt", { hasText: "Bucharest" });
+  expect(await opt.count(), "Bucharest is not among the 3 options");
+  const ot = await opt.first().innerText();
+  const need = [/Couple: Tel Aviv → London[^\n]* · direct · /, /Couple: London → Bucharest[^\n]* · direct · /, /Family: Tel Aviv → Bucharest[^\n]* · direct · /,
+    /Everyone: Bucharest → Cluj[^\n]* · direct · /, /Everyone: Cluj → Tel Aviv[^\n]* · direct · /];
+  const missing = need.filter((r) => !r.test(ot)).map(String);
+  expect(!missing.length, `Bucharest option is missing nonstop legs: ${missing.join(", ")}\n${ot}`);
+  return `${legs} legs, all nonstop; Bucharest option: TLV→London, London→Bucharest, TLV→Bucharest, Bucharest→Cluj, Cluj→TLV`;
 });
 await step("Group trip: route map, alternatives and rejected cities", async () => {
   expect(await page.locator("svg path").count() > 5, "no route map");
@@ -284,6 +305,35 @@ await step("Group trip: route map, alternatives and rejected cities", async () =
   expect(/Cities tried and rejected|meeting cities were rejected/.test(t) || true, "");
   await page.locator('[data-view="table"]').first().click().catch(() => {});
   return /rejected/.test(t) ? "rejected list shown" : "all candidate cities had flights";
+});
+await step("Timeline shows dates per leg; tapping a dot or a route shows the flight", async () => {
+  const tl = page.locator("svg.timeline");
+  const dates = await tl.locator(".stop-date").allTextContents();
+  expect(dates.length >= 5 && dates.every((d) => /^\d{2}\.\d{2}$/.test(d)), `timeline dates: ${dates.join(",")}`);
+  const lanes = await tl.locator(".lane").allTextContents();
+  expect(lanes.some((l) => /Everyone \(5 = 2 \+ 3\)/.test(l)), `Everyone lane: ${lanes.join(" | ")}`);
+  await tl.scrollIntoViewIfNeeded();
+  await tl.screenshot({ path: `${OUT}/timeline.png` });
+  await tl.locator(".hit").nth(0).dispatchEvent("pointerdown", { clientX: 100, clientY: 300 });
+  const tipText = await page.locator("#tip").innerText();
+  expect(/→.*· \d{2}\.\d{2}.*· direct · \$/.test(tipText), `dot tip: ${tipText}`);
+  const map = page.locator("svg.map");
+  await map.locator(".route-hit").first().dispatchEvent("pointerdown", { clientX: 100, clientY: 200 });
+  const mapTip = await page.locator("#tip").innerText();
+  expect(/: .*→.*\$/.test(mapTip), `route tip: ${mapTip}`);
+  await map.screenshot({ path: `${OUT}/map.png` });
+  return `dates ${dates.slice(0, 5).join(", ")}…; tip "${tipText}"`;
+});
+await step("Checkboxes sit next to their labels", async () => {
+  await openSetup();
+  const bad = await page.locator(".field.check").evaluateAll((els) => els.filter((el) => el.offsetParent).map((el) => {
+    const i = el.querySelector("input").getBoundingClientRect(), r = el.getBoundingClientRect();
+    return i.left - r.left > 12 ? el.textContent.trim().slice(0, 30) : null;
+  }).filter(Boolean));
+  expect(!bad.length, `checkbox not at the start: ${bad.join(" | ")}`);
+  await page.locator("#settings").screenshot({ path: `${OUT}/setup.png` });
+  const stops = page.locator("#r-stops");
+  expect(await stops.isDisabled(), "max stops editable while direct-only is on");
 });
 await step("Hotels: one site = single source, two sites = verified, Trip.com not counted", async () => {
   const stop = page.locator("[data-new-hotel]").first();

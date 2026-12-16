@@ -57,6 +57,9 @@ button { font: inherit; cursor: pointer; }
 .timeline .dot { fill: var(--accent); stroke: var(--surface-1); stroke-width: 2; }
 .timeline .lane { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
 .timeline .stop { fill: var(--text-secondary); font-size: 10px; }
+.timeline .stop-date { fill: var(--text-primary); font-size: 10px; font-weight: 600; }
+.timeline .hit, .map .route-hit { fill: transparent; stroke: transparent; cursor: pointer; }
+.map .route-hit { fill: none; stroke-width: 14; pointer-events: stroke; }
 .timeline .tick { fill: var(--text-secondary); font-size: 10px; }
 .timeline .band { fill: var(--series-4); opacity: 0.18; }
 
@@ -129,7 +132,7 @@ summary b { direction: ltr; }
 .hist .pt { fill: var(--series-1); stroke: var(--surface-1); stroke-width: 2; }
 .hist .tick { fill: var(--text-secondary); font-size: 10px; }
 .ref-key { display: inline-block; width: 16px; border-top: 2px dashed var(--text-primary); opacity: 0.6; vertical-align: middle; }
-.tip { position: fixed; }
+.tip { position: fixed; white-space: normal; max-width: 260px; line-height: 1.35; }
 .reminder { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 10px 0; }
 .reminder input[type="time"] { font: inherit; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-0); color: var(--text-primary); }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text-primary); color: var(--surface-1); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 5; }
@@ -141,7 +144,8 @@ summary b { direction: ltr; }
 .trips select { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); }
 .seg.kind { margin-top: 12px; width: 100%; }
 .seg.kind button { flex: 1; padding: 8px; }
-.field.check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--text-primary); }
+.field.check { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; font-size: 14px; color: var(--text-primary); text-align: start; }
+.field.check input { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; padding: 0; }
 .hidden { display: none !important; }
 .sub-h { font-size: 13px; font-weight: 600; margin: 14px 0 8px; color: var(--text-secondary); }
 .form-actions.wrap { flex-wrap: wrap; }
