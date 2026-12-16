@@ -25,18 +25,30 @@ android {
         }
     }
     signingConfigs {
-        // Fixed debug key (Android's standard debug passwords) so each CI build installs as an update.
+        // Android's standard debug key: kept so builds made before the private key existed can still update.
         debug {
             storeFile file("debug.keystore")
             storePassword "android"
             keyAlias "androiddebugkey"
             keyPassword "android"
         }
+        // Private release key, supplied by CI from GitHub secrets (never stored in the repo).
+        release {
+            def ks = System.getenv("RELEASE_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("RELEASE_KEY_ALIAS") ?: "tripflights"
+                keyPassword System.getenv("RELEASE_KEY_PASSWORD") ?: System.getenv("RELEASE_KEYSTORE_PASSWORD")
+            }
+        }
     }
     buildTypes {
         release {
-            minifyEnabled true
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // With the private key when CI provides it, otherwise the fixed debug key.
+            signingConfig System.getenv("RELEASE_KEYSTORE") ? signingConfigs.release : signingConfigs.debug
         }
     }
 }

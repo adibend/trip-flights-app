@@ -1,14 +1,61 @@
-// Runs flight searches politely: each source has its own request limit and spacing,
-// a refusal is retried with a back-off, and a source is only dropped after repeated refusals.
+// Runs flight searches politely and carefully:
+// - each source has its own request limit and spacing; refusals are retried with a back-off,
+//   and a source is only dropped after repeated refusals;
+// - offers are filtered by the trip's rules (direct only, max stops, departure window);
+// - the same flight found on several sources is merged, cheapest first, the others kept in `alsoAt`;
+// - a price that moved more than 5% since the last check is fetched again before it is kept.
 import type { Http } from "./http";
-import type { Offer } from "./types";
+import type { Offer, Source } from "./types";
 import { GoogleBlocked, searchGoogle } from "./google";
 import { WizzBlocked, WizzClient } from "./wizz";
+import { RyanairBlocked, searchRyanair } from "./ryanair";
 
 export interface SearchEvents {
   blocked(source: string, reason: string): void;
   failed(source: string, reason: string): void;
+  rechecked?(key: string, before: number, after: number, confirmed: boolean): void;
 }
+
+export interface Rules {
+  directOnly: boolean;
+  maxStops: number;
+  earliest: string; // HH:MM, departure no earlier than
+  latest: string; // HH:MM, departure no later than
+}
+export const DEFAULT_RULES: Rules = { directOnly: false, maxStops: 2, earliest: "00:00", latest: "23:59" };
+
+export type Sources = Record<Source, boolean>;
+export const DEFAULT_SOURCES: Sources = { google: true, wizz: true, ryanair: true };
+const NAMES: Record<Source, string> = { google: "Google", wizz: "Wizz", ryanair: "Ryanair" };
+
+export function passesRules(o: Offer, r: Rules): boolean {
+  if (r.directOnly && o.stops > 0) return false;
+  if (o.stops > r.maxStops) return false;
+  if (o.depTime && (o.depTime < r.earliest || o.depTime > r.latest)) return false;
+  return true;
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const flightKey = (o: Offer) => `${o.from}|${o.to}|${o.depDate}|${o.depTime ?? "?"}|${norm(o.airlines[0] ?? "")}`;
+
+/** Merges the same flight found on several sources: cheapest first, the rest listed in `alsoAt`. */
+export function mergeSources(offers: Offer[]): Offer[] {
+  const byKey = new Map<string, Offer[]>();
+  for (const o of offers) {
+    const k = o.depTime ? flightKey(o) : `${flightKey(o)}|${o.source}|${o.totalUsd}`;
+    byKey.set(k, [...(byKey.get(k) ?? []), o]);
+  }
+  return [...byKey.values()].map((list) => {
+    const sorted = [...list].sort((a, b) => a.totalUsd - b.totalUsd);
+    const [best, ...rest] = sorted;
+    const others = rest.filter((x) => x.source !== best.source).map((x) => ({ source: x.source, totalUsd: x.totalUsd, bookUrl: x.bookUrl }));
+    return others.length ? { ...best, alsoAt: others } : best;
+  });
+}
+
+/** Key for one source's cheapest price on one route and day, used for the >5% re-check. */
+export const priceKey = (src: Source, from: string, to: string, date: string, pax: number) => `${src}|${from}|${to}|${date}|${pax}`;
+const minPrice = (o: Offer[]) => (o.length ? Math.min(...o.map((x) => x.totalUsd)) : null);
 
 function limiter(max: number, gapMs: number) {
   let active = 0;
@@ -29,42 +76,72 @@ function limiter(max: number, gapMs: number) {
   };
 }
 
-export function createSearcher(http: Http, lang: "he" | "en", sources: { google: boolean; wizz: boolean }, ev: SearchEvents) {
-  const wizz = new WizzClient(http, lang);
-  const limits = { Google: limiter(2, 700), Wizz: limiter(3, 250) };
-  const off = new Set<string>();
-  const strikes = new Map<string, number>();
-  const cache = new Map<string, Promise<Offer[]>>();
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export interface SearcherOptions {
+  rules?: Rules;
+  previous?: Record<string, number>; // priceKey -> cheapest USD at the last check
+  sleep?: (ms: number) => Promise<void>;
+}
 
-  const guarded = async (name: "Google" | "Wizz", fn: () => Promise<Offer[]>): Promise<Offer[]> => {
+export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, ev: SearchEvents, opts: SearcherOptions = {}) {
+  const rules = opts.rules ?? DEFAULT_RULES;
+  const previous = opts.previous ?? {};
+  const observed: Record<string, number> = {};
+  const wizz = new WizzClient(http, lang);
+  const limits: Record<Source, ReturnType<typeof limiter>> = { google: limiter(2, 700), wizz: limiter(3, 250), ryanair: limiter(2, 400) };
+  const off = new Set<Source>();
+  const strikes = new Map<Source, number>();
+  const cache = new Map<string, Promise<Offer[]>>();
+  const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const fetchedAt = new Date().toISOString();
+
+  const guarded = async (src: Source, fn: () => Promise<Offer[]>): Promise<Offer[]> => {
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (off.has(name)) return [];
+      if (off.has(src)) return [];
       try {
-        const r = await limits[name](fn);
-        strikes.set(name, 0);
-        return r;
+        const r = await limits[src](fn);
+        strikes.set(src, 0);
+        return r.map((o) => ({ ...o, fetchedAt }));
       } catch (e) {
         const msg = (e as Error).message.slice(0, 80);
-        if (e instanceof GoogleBlocked || e instanceof WizzBlocked) {
-          const n = (strikes.get(name) ?? 0) + 1;
-          strikes.set(name, n);
+        if (e instanceof GoogleBlocked || e instanceof WizzBlocked || e instanceof RyanairBlocked) {
+          const n = (strikes.get(src) ?? 0) + 1;
+          strikes.set(src, n);
           if (n >= 5) {
-            if (!off.has(name)) ev.blocked(name, msg);
-            off.add(name);
+            if (!off.has(src)) ev.blocked(NAMES[src], msg);
+            off.add(src);
             return [];
           }
           await sleep(3000 * n); // back off: 3s, 6s, 9s...
         } else if (attempt < 2) {
           await sleep(1500);
         } else {
-          ev.failed(name, msg);
+          ev.failed(NAMES[src], msg);
           return [];
         }
       }
     }
     return [];
   };
+
+  /** Fetches one source's prices for a route and day; re-fetches once if the cheapest moved >5%. */
+  const verified = async (src: Source, from: string, to: string, date: string, pax: number, fn: () => Promise<Offer[]>, fresh = fn) => {
+    const key = priceKey(src, from, to, date, pax);
+    let offers = await guarded(src, fn);
+    const now = minPrice(offers);
+    const before = previous[key];
+    if (now != null && before != null && Math.abs(now - before) / before > 0.05) {
+      const again = await guarded(src, fresh);
+      const second = minPrice(again);
+      const confirmed = second != null && Math.abs(second - now) / now <= 0.02;
+      ev.rechecked?.(key, before, second ?? now, confirmed);
+      offers = confirmed ? again : offers.map((o) => ({ ...o, unverified: true }));
+    }
+    const final = minPrice(offers);
+    if (final != null && !offers.some((o) => o.unverified)) observed[key] = final;
+    else if (before != null) observed[key] = before; // keep the last verified value
+    return offers;
+  };
+
   const cached = (key: string, fn: () => Promise<Offer[]>) => {
     if (!cache.has(key)) cache.set(key, fn());
     return cache.get(key)!;
@@ -73,24 +150,34 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: { google:
   const route = async (from: string, to: string, dates: string[], pax: number): Promise<Offer[]> => {
     if (!dates.length || from === to) return [];
     const jobs: Promise<Offer[]>[] = [];
+    const sorted = [...dates].sort();
+    const a = sorted[0], b = sorted[sorted.length - 1];
     if (sources.google)
       for (const d of dates)
-        jobs.push(cached(`g-${from}-${to}-${d}-${pax}`, () => guarded("Google", () => searchGoogle(http, from, to, d, pax, lang))));
+        jobs.push(cached(`google-${from}-${to}-${d}-${pax}`, () =>
+          verified("google", from, to, d, pax, () => searchGoogle(http, from, to, d, pax, lang))));
     if (sources.wizz) {
-      const sorted = [...dates].sort();
-      const a = sorted[0], b = sorted[sorted.length - 1];
-      jobs.push(
-        cached(`w-${from}-${to}-${a}-${b}-${pax}`, () => guarded("Wizz", () => wizz.search(from, to, a, pax, b))).then((o) =>
-          o.filter((x) => dates.includes(x.depDate)),
-        ),
-      );
+      // One timetable call covers the whole range; the per-day split keeps the re-check per day.
+      let range: Promise<Offer[]> | null = null;
+      const all = () => (range ??= wizz.search(from, to, a, pax, b));
+      jobs.push(...dates.map((d) => cached(`wizz-${from}-${to}-${d}-${pax}`, () =>
+        verified("wizz", from, to, d, pax, async () => (await all()).filter((o) => o.depDate === d),
+          async () => (await wizz.search(from, to, d, pax, d)).filter((o) => o.depDate === d)))));
     }
-    return (await Promise.all(jobs)).flat();
+    if (sources.ryanair) {
+      let range: Promise<Offer[]> | null = null;
+      const all = () => (range ??= searchRyanair(http, from, to, dates, pax, lang));
+      jobs.push(...dates.map((d) => cached(`ryanair-${from}-${to}-${d}-${pax}`, () =>
+        verified("ryanair", from, to, d, pax, async () => (await all()).filter((o) => o.depDate === d),
+          async () => (await searchRyanair(http, from, to, [d], pax, lang)).filter((o) => o.depDate === d)))));
+    }
+    const found = (await Promise.all(jobs)).flat().filter((o) => passesRules(o, rules));
+    return mergeSources(found);
   };
 
   /** Every from x to pair over the dates. */
   const legs = async (froms: string[], tos: string[], dates: string[], pax: number): Promise<Offer[]> =>
     (await Promise.all(froms.flatMap((f) => tos.map((t) => route(f, t, dates, pax))))).flat();
 
-  return { legs, dropped: () => [...off] };
+  return { legs, dropped: () => [...off].map((s) => NAMES[s]), observed: () => observed };
 }

@@ -1,6 +1,6 @@
 import type { Http } from "./http";
 import type { Offer } from "./types";
-import { toUsd } from "./fx";
+import { cents, usdRate } from "./fx";
 import { wizzUrl } from "./links";
 
 const HOME = "https://www.wizzair.com/en-gb";
@@ -21,7 +21,7 @@ export interface TimetableRow {
 
 /** One timetable day -> one offer per departure, priced for all adults (Wizz quotes per person). */
 export function timetableToOffers(
-  rows: TimetableRow[], pax: number, rate: number, bookUrl: (from: string, to: string, date: string) => string,
+  rows: TimetableRow[], pax: number, rate: number, bookUrl: (from: string, to: string, date: string) => string, rateDate = "",
 ): Offer[] {
   const out: Offer[] = [];
   for (const r of rows) {
@@ -37,7 +37,8 @@ export function timetableToOffers(
         to: r.arrivalStation,
         depDate: date,
         depTime: t && t !== "00:00" ? t : undefined,
-        totalUsd: Math.round(amount * rate * pax * 100) / 100,
+        totalUsd: cents(amount * rate * pax),
+        quote: { currency: r.price!.currencyCode, amount: amount * pax, usdRate: rate, rateDate },
         pax,
         airlines: ["Wizz Air"],
         stops: 0,
@@ -89,7 +90,7 @@ export class WizzClient {
     if (r.status >= 400 || !r.json) throw new Error(`Wizz HTTP ${r.status}`);
     const rows: TimetableRow[] = r.json.outboundFlights ?? [];
     const cur = rows.find((x) => x.price?.currencyCode)?.price?.currencyCode ?? "USD";
-    const rate = await toUsd(this.http, 1, cur);
-    return timetableToOffers(rows, pax, rate, (f, t, d) => wizzUrl(f, t, d, pax, this.lang));
+    const fx = await usdRate(this.http, cur);
+    return timetableToOffers(rows, pax, fx.rate, (f, t, d) => wizzUrl(f, t, d, pax, this.lang), fx.date);
   }
 }

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lint": "oxlint --deny-warnings src tests"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
@@ -19,6 +20,7 @@
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",
     "@types/node": "^24.19.5",
+    "oxlint": "^1.98.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

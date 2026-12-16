@@ -10,10 +10,10 @@ import { CURRENCIES, fetchRates, getCurrency, getRates, setCurrency, setRates, t
 import { BUILD, checkForUpdate, type UpdateInfo } from "./update";
 import { LEG_ORDER, type Itinerary, type LegId, type Offer } from "./types";
 import { buildItineraries } from "./plan";
-import { googleFlightsUrl, wizzUrl } from "./links";
+import { compareUrls, googleFlightsUrl, wizzUrl } from "./links";
 import { isNative, nativeHttp } from "./http";
-import { createSearcher } from "./search";
-import { daysUntil, historyChart, hotelLinks, onReminderTap, setDailyReminder, shareText, type HistoryPoint, type HotelQuery } from "./extras";
+import { DEFAULT_RULES, DEFAULT_SOURCES, createSearcher, type Rules, type Sources } from "./search";
+import { daysUntil, historyChart, hotelLinks, lastChange, onReminderTap, setDailyReminder, shareText, sparkline, type HistoryPoint, type HotelQuery } from "./extras";
 
 // ---------------------------------------------------------------- model
 interface Saved {
@@ -31,12 +31,14 @@ interface Trip {
   simpleSaved: SimpleSaved | null;
   history: HistoryPoint[];
   lowest: number | null;
+  rules: Rules;
+  lastPrices: Record<string, number>; // last verified cheapest per source/route/day, for the >5% re-check
 }
 interface State {
   trips: Trip[];
   activeId: string;
   view: "chart" | "table";
-  sources: { google: boolean; wizz: boolean };
+  sources: Sources;
   busy: boolean;
   log: string[];
   settingsOpen: boolean;
@@ -68,17 +70,18 @@ const store = {
 const newId = () => Math.random().toString(36).slice(2, 9);
 
 function newTrip(kind: Kind, name = ""): Trip {
-  return { id: newId(), kind, name, simple: defaultSimple(), group: { ...DEFAULT_SETTINGS }, saved: null, simpleSaved: null, history: [], lowest: null };
+  return { id: newId(), kind, name, simple: defaultSimple(), group: { ...DEFAULT_SETTINGS }, saved: null, simpleSaved: null, history: [], lowest: null, rules: { ...DEFAULT_RULES }, lastPrices: {} };
 }
 
 /** First run after this update: turn the single trip stored by older versions into the first trip. */
 function loadTrips(): Trip[] {
   const trips = store.get<Trip[] | null>("trips", null);
-  if (trips?.length) return trips.map((x) => ({ ...newTrip(x.kind), ...x, simple: { ...defaultSimple(), ...x.simple }, group: { ...DEFAULT_SETTINGS, ...x.group } }));
+  if (trips?.length)
+    return trips.map((x) => ({ ...newTrip(x.kind), ...x, simple: { ...defaultSimple(), ...x.simple }, group: { ...DEFAULT_SETTINGS, ...x.group }, rules: { ...DEFAULT_RULES, ...x.rules } }));
   const old = store.get<Partial<TripSettings> | null>("settings", null);
   const oldSaved = store.get<Saved | null>("lastSearch", null);
   if (old || oldSaved) {
-    const g = { ...DEFAULT_SETTINGS, ...(old ?? {}) };
+    const g = { ...DEFAULT_SETTINGS, ...old };
     return [{ ...newTrip("group", g.tripName || "London & UNTOLD"), group: g, saved: oldSaved, history: store.get("history", []), lowest: store.get("lowest", 2059) }];
   }
   const first = newTrip("simple", "");
@@ -90,7 +93,7 @@ const state: State = {
   trips,
   activeId: store.get("activeTrip", trips[0].id),
   view: "chart",
-  sources: store.get("sources", { google: true, wizz: true }),
+  sources: { ...DEFAULT_SOURCES, ...store.get<Partial<Sources>>("sources", {}) },
   busy: false,
   log: [],
   settingsOpen: false,
@@ -178,6 +181,7 @@ function render() {
 
   ${tr.kind === "simple" ? simpleView() : groupView()}
 
+  ${legHistory()}
   ${tr.history.some((h) => h.best != null) ? `<section class="card"><h2>${t("history")}</h2>
     ${historyChart(tr.history, tr.lowest ?? Math.min(...tr.history.filter((h) => h.best != null).map((h) => h.best!)), (iso) => new Date(iso).toLocaleDateString(getLang() === "he" ? "he-IL" : "en-GB", { day: "2-digit", month: "2-digit" }))}
     <p class="muted small"><span class="ref-key"></span> ${t("record")}</p></section>` : ""}
@@ -190,11 +194,33 @@ function render() {
   ${hotelsCard()}
 
   <p class="muted small">${t("note")}</p>
-  <p class="muted small">v1.0.${BUILD}</p>
+  <p class="muted small">v1.0.${BUILD} · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>
   ${placeDatalist()}
   <div class="tip" id="tip" hidden></div>
   ${state.toast ? `<div class="toast">${esc(state.toast)}</div>` : ""}`;
   bind();
+}
+
+/** One row per leg and per alternative: trend, last price and the change since the previous check. */
+function legHistory(): string {
+  const h = trip().history;
+  if (h.length < 1) return "";
+  const last = h[h.length - 1];
+  const rowsFor = (keys: string[], pick: (p: HistoryPoint, k: string) => number | undefined) =>
+    keys.map((k) => {
+      const vals = h.map((p) => pick(p, k));
+      const ch = lastChange(vals);
+      const cur = vals[vals.length - 1];
+      return `<div class="hrow"><span class="hname">${esc(k)}</span>${sparkline(vals)}<span class="hval">${cur != null ? usd(cur) : "—"}</span>
+        <span class="hchg ${ch == null ? "" : ch < 0 ? "down" : ch > 0 ? "up" : ""}">${ch == null || ch === 0 ? "" : (ch < 0 ? "▼ " : "▲ ") + usd(Math.abs(ch))}</span></div>`;
+    }).join("");
+  const legKeys = Object.keys(last.legs ?? {});
+  const cityKeys = Object.keys(last.byCity ?? {});
+  if (!legKeys.length && !cityKeys.length) return "";
+  return `<section class="card"><h2>${t("historyByLeg")}</h2>
+    ${cityKeys.length ? `<h3 class="sub-h">${t("perAlternative")}</h3>${rowsFor(cityKeys, (p, k) => p.byCity?.[k])}` : ""}
+    ${legKeys.length ? `<h3 class="sub-h">${t("perLeg")}</h3>${rowsFor(legKeys, (p, k) => p.legs?.[k])}` : ""}
+    <p class="muted small">${t("historyNote", { n: h.length })}</p></section>`;
 }
 
 function defaultName(x: Trip): string {
@@ -229,10 +255,14 @@ function settingsCard(): string {
     </div>
     <p class="muted small">${kind === "simple" ? t("kindSimpleHint") : t("kindGroupHint")}</p>
     ${kind === "simple" ? simpleForm() : groupForm()}
+    ${rulesForm()}
     ${state.settingsError ? `<p class="error">${t(state.settingsError as "errMissing")}</p>` : ""}
     <div class="form-actions"><button class="primary" id="save">${t("save")}</button>
       ${kind === "group" ? `<button class="link" id="reset">${t("reset")}</button>` : ""}
       ${state.trips.length > 1 ? `<button class="link danger" id="trip-del">${t("deleteTrip")}</button>` : ""}</div>
+    <div class="form-actions wrap"><button class="link" id="trip-export">${t("exportTrip")}</button>
+      <label class="link file">${t("importTrip")}<input type="file" id="trip-import" accept=".json,application/json" hidden></label>
+      <button class="link" id="trip-sample">${t("loadSample")}</button></div>
     </details></section>`;
 }
 
@@ -245,6 +275,17 @@ function settingsSummary(): string {
 
 const placeInput = (key: string, label: string, list: string, cls = "") =>
   `<label class="field ${cls}"><span>${label}</span><input type="text" list="dl-places" data-place="${key}" value="${esc(placeValue(list))}" placeholder="${t("placeHint")}" autocomplete="off" spellcheck="false"></label>`;
+
+function rulesForm(): string {
+  const r = trip().rules;
+  return `<h3 class="sub-h">${t("rules")}</h3><div class="form">
+    <label class="field check wide"><input type="checkbox" id="r-direct" ${r.directOnly ? "checked" : ""}> ${t("directOnly")}</label>
+    <label class="field"><span>${t("maxStops")}</span><input type="number" inputmode="numeric" min="0" max="3" id="r-stops" value="${r.maxStops}"></label>
+    <span></span>
+    <label class="field"><span>${t("earliest")}</span><input type="time" id="r-earliest" value="${r.earliest}"></label>
+    <label class="field"><span>${t("latest")}</span><input type="time" id="r-latest" value="${r.latest}"></label>
+  </div>`;
+}
 
 function simpleForm(): string {
   const s = trip().simple;
@@ -303,7 +344,7 @@ function simpleView(): string {
   return `
   <section class="kpis">
     <div class="kpi"><span class="label">${s.oneWay ? t("bestOneWay") : t("bestRound")}</span><span class="value">${best ? usd(best.total) : "—"}</span>
-      <span class="hint">${best ? comboDates(best) : res ? t("noneSimple") : t("never")}</span></div>
+      <span class="hint">${best ? comboDates(best) : res ? t("noneSimple") : t("never")}${changeHint()}</span></div>
     <div class="kpi"><span class="label">${t("record")}</span><span class="value">${tr.lowest != null ? usd(tr.lowest) : "—"}</span>
       <span class="hint">${t("lastSearch")}: ${res ? fmtTime(res.time) : t("never")}</span></div>
   </section>
@@ -327,6 +368,11 @@ function optionsCard(choices: Choice[]): string {
       <div class="opt-head"><span class="opt-n">${i + 1}</span><span class="opt-tag">${tagText[c.tag]}</span><b>${usd(c.combo.total)}</b></div>
       ${i ? `<p class="muted small">${t("moreThan", { d: usd(c.combo.total - base) })}</p>` : ""}
       ${leg(c.combo.out, t("outbound"))}${c.combo.back ? leg(c.combo.back, t("inbound")) : ""}</div>`).join("")}</div></section>`;
+}
+
+function changeHint(): string {
+  const ch = lastChange(trip().history.map((p) => p.best));
+  return ch ? ` · <span class="hchg ${ch < 0 ? "down" : "up"}">${ch < 0 ? "▼" : "▲"} ${usd(Math.abs(ch))} ${t("sinceLast")}</span>` : "";
 }
 
 const comboDates = (c: Combo) => `${shortDate(c.out.depDate)}${c.back ? " – " + shortDate(c.back.depDate) : ""}`;
@@ -361,7 +407,7 @@ const weekday = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString
 function optionsList(title: string, list: Offer[]): string {
   if (!list.length) return "";
   return `<h3 class="sub-h">${title}</h3><ul class="legs plain">${list.map((o) => `<li>
-    <div class="leg"><b>${esc(o.airlines.join("/"))}<span class="src">${o.source === "wizz" ? "Wizz" : "Google"}</span></b><span>${offerLine(o, false)}</span></div>
+    <div class="leg"><b>${esc(o.airlines.join("/"))}<span class="src">${SRC_NAME[o.source]}</span></b><span>${offerLine(o, false)}</span>${priceNote(o)}</div>
     <div class="leg-act"><span class="price">${usd(o.totalUsd)}</span><button class="book" data-url="${esc(o.bookUrl)}">${t("book")}</button></div></li>`).join("")}</ul>`;
 }
 
@@ -369,14 +415,9 @@ function optionsList(title: string, list: Offer[]): string {
 function siteLinks(): string {
   const s = trip().simple;
   const from = codeList(s.from)[0], to = codeList(s.to)[0];
-  const lang = getLang();
-  const kayak = `https://www.kayak.com/flights/${from}-${to}/${s.departFrom}${s.oneWay ? "" : "/" + s.returnFrom}/${s.pax}adults?sort=price_a`;
-  const sky = `https://www.skyscanner.net/transport/flights/${from.toLowerCase()}/${to.toLowerCase()}/${s.departFrom.slice(2).replace(/-/g, "")}/${s.oneWay ? "" : s.returnFrom.slice(2).replace(/-/g, "") + "/"}?adultsv2=${s.pax}`;
-  return `<div class="form-actions wrap">
-    <button class="link" data-url="${esc(googleFlightsUrl(from, to, s.departFrom, s.pax, lang))}">Google Flights</button>
-    <button class="link" data-url="${esc(wizzUrl(from, to, s.departFrom, s.pax, lang))}">Wizz Air</button>
-    <button class="link" data-url="${esc(kayak)}">Kayak</button>
-    <button class="link" data-url="${esc(sky)}">Skyscanner</button></div>`;
+  const out = compareLine(from, to, s.departFrom, s.pax);
+  const back = s.oneWay ? "" : compareLine(to, from, s.returnFrom, s.pax);
+  return `<p class="small">${t("outbound")}: ${out}</p>${back ? `<p class="small">${t("inbound")}: ${back}</p>` : ""}`;
 }
 
 // ---------------------------------------------------------------- group trip view
@@ -416,7 +457,7 @@ function groupView(): string {
   return `
   <section class="kpis">
     <div class="kpi"><span class="label">${t("bestNow")}</span><span class="value">${best ? usd(best.total) : "—"}</span>
-      <span class="hint">${best ? esc(best.name) + (best.recorded ? " · " + t("recorded") : "") : ""}</span></div>
+      <span class="hint">${best ? esc(best.name) + (best.recorded ? " · " + t("recorded") : "") : ""}${changeHint()}</span></div>
     <div class="kpi"><span class="label">${t("record")}</span><span class="value">${tr.lowest != null ? usd(tr.lowest) : "—"}</span>
       <span class="hint">${t("lastSearch")}: ${tr.saved ? fmtTime(tr.saved.time) : t("never")}</span></div>
   </section>
@@ -533,6 +574,23 @@ function table(all: Row[]): string {
   return `<div class="table-wrap"><table>${head}${body}</table></div>`;
 }
 
+const SRC_NAME: Record<string, string> = { google: "Google", wizz: "Wizz", ryanair: "Ryanair" };
+
+/** Per person, the price as quoted with its rate and date, other sources and the check time. */
+function priceNote(o: Offer): string {
+  const bits = [`${usd(o.totalUsd / o.pax)} ${t("perPersonShort")}`];
+  const q = o.quote;
+  if (q && q.currency !== "USD") bits.push(`${q.amount.toFixed(2)} ${q.currency} × ${q.usdRate.toFixed(4)} (${shortDate(q.rateDate)}.${q.rateDate.slice(2, 4)})`);
+  if (o.alsoAt?.length) bits.push(`${t("alsoAt")} ${o.alsoAt.map((a) => `${SRC_NAME[a.source]} ${usd(a.totalUsd)}`).join(", ")}`);
+  if (o.fetchedAt) bits.push(`${t("checked")} ${fmtTime(o.fetchedAt)}`);
+  return `<span class="note">${o.unverified ? `<b class="warn">⚠ ${t("unverified")}</b> · ` : ""}${bits.map(esc).join(" · ")}</span>`;
+}
+
+function compareLine(from: string, to: string, date: string, pax: number): string {
+  const urls = compareUrls(from, to, date, pax, getLang());
+  return `<span class="compare">${t("compare")}: ${Object.entries(urls).map(([n, u]) => `<a href="#" data-url="${esc(u)}">${n}</a>`).join(" · ")}</span>`;
+}
+
 function offerLine(o: Offer, withAirline = true): string {
   const time = o.depTime ? " " + o.depTime : "";
   const stops = o.stops ? t("stopsN", { n: o.stops }) : t("stops0");
@@ -553,14 +611,34 @@ function fallbackLinks(leg: LegId, airports: string[]): string {
 function detail(r: Row): string {
   const stop = r.itinerary?.stopover ?? enabledStopovers(G()).find((s) => r.name.includes(cityName(s)));
   const airports = stop?.airports ?? ["OTP"];
-  const legs = LEG_ORDER.map((l) => {
-    const o = r.itinerary?.legs[l];
-    return `<li><i class="sw s${LEG_SLOT[l]}"></i><div class="leg"><b>${esc(legLabel(l, r.name.split(" ")[0]))}</b>
-      <span>${o ? offerLine(o) : r.recorded ? "" : t("missing")}</span></div>
-      <div class="leg-act">${o ? `<span class="price">${usd(o.totalUsd)}</span><button class="book" data-url="${esc(o.bookUrl)}">${t("book")}</button>` : fallbackLinks(l, airports)}</div></li>`;
+  if (!r.itinerary) {
+    const legs = LEG_ORDER.map((l) => `<li><i class="sw s${LEG_SLOT[l]}"></i><div class="leg"><b>${esc(legLabel(l, r.name.split(" ")[0]))}</b></div>
+      <div class="leg-act">${fallbackLinks(l, airports)}</div></li>`).join("");
+    return `<details><summary><span>${esc(r.name)}${r.recorded ? ` <small class="muted">${t("recordedShort")}</small>` : ""}</span><b>${usd(r.total)}</b></summary>
+      ${r.note ? `<p class="muted small">${esc(r.note)}</p>` : ""}<ul class="legs">${legs}</ul></details>`;
+  }
+  const it = r.itinerary;
+  const head = [t("colLeg"), t("colWhen"), t("colAirline"), t("colPax"), t("colPerPerson"), t("colTotal"), t("colSource"), ""]
+    .map((h) => `<th>${h}</th>`).join("");
+  const body = LEG_ORDER.map((l) => {
+    const o = it.legs[l];
+    if (!o) return `<tr><td><i class="sw s${LEG_SLOT[l]}"></i> ${esc(legLabel(l, r.name))}</td><td colspan="6" class="muted">${t("missing")}</td><td>${fallbackLinks(l, airports)}</td></tr>`;
+    const q = o.quote;
+    return `<tr><td><i class="sw s${LEG_SLOT[l]}"></i> ${esc(legLabel(l, r.name))}<br><small class="muted">${o.from}→${o.to}</small></td>
+      <td>${shortDate(o.depDate)} ${weekday(o.depDate)}${o.depTime ? "<br>" + o.depTime : ""}${o.arrTime ? "–" + o.arrTime : ""}</td>
+      <td>${esc(o.airlines.join("/"))}<br><small class="muted">${o.stops ? t("stopsN", { n: o.stops }) : t("stops0")}</small></td>
+      <td class="num">${o.pax}</td>
+      <td class="num">${usd(o.totalUsd / o.pax)}</td>
+      <td class="num"><b>${usd(o.totalUsd)}</b>${q && q.currency !== "USD" ? `<br><small class="muted">${q.amount.toFixed(2)} ${q.currency}</small>` : ""}${o.unverified ? `<br><b class="warn">⚠</b>` : ""}</td>
+      <td>${SRC_NAME[o.source]}${o.alsoAt?.length ? `<br><small class="muted">${o.alsoAt.map((a) => `${SRC_NAME[a.source]} ${usd(a.totalUsd)}`).join("<br>")}</small>` : ""}</td>
+      <td><button class="book" data-url="${esc(o.bookUrl)}">${t("book")}</button></td></tr>
+      <tr class="sub"><td colspan="8">${compareLine(o.from, o.to, o.depDate, o.pax)}</td></tr>`;
   }).join("");
-  return `<details><summary><span>${esc(r.name)}${r.recorded ? ` <small class="muted">${t("recordedShort")}</small>` : ""}</span><b>${usd(r.total)}</b></summary>
-    ${r.note ? `<p class="muted small">${esc(r.note)}</p>` : ""}<ul class="legs">${legs}</ul></details>`;
+  const checked = Object.values(it.legs).find((o) => o?.fetchedAt)?.fetchedAt;
+  return `<details><summary><span>${esc(r.name)}</span><b>${usd(r.total)}</b></summary>
+    <div class="table-wrap"><table class="alt">${`<tr>${head}</tr>`}${body}
+      <tr class="total"><td colspan="5">${t("total")}</td><td class="num"><b>${usd(r.total)}</b></td><td colspan="2"></td></tr></table></div>
+    <p class="muted small">${checked ? `${t("checked")} ${fmtTime(checked)} · ` : ""}${t("usdNote")}</p></details>`;
 }
 
 // ---------------------------------------------------------------- shared cards
@@ -628,7 +706,8 @@ function shareSummary(): string {
 function searchPanel(): string {
   return `<div class="sources">${t("sources")}:
       <label><input type="checkbox" data-src="google" ${state.sources.google ? "checked" : ""}> Google Flights</label>
-      <label><input type="checkbox" data-src="wizz" ${state.sources.wizz ? "checked" : ""}> Wizz Air</label></div>
+      <label><input type="checkbox" data-src="wizz" ${state.sources.wizz ? "checked" : ""}> Wizz Air</label>
+      <label><input type="checkbox" data-src="ryanair" ${state.sources.ryanair ? "checked" : ""}> Ryanair</label></div>
     <button class="primary" id="go" ${state.busy ? "disabled" : ""}>${state.busy ? t("searching") : t("searchNow")}</button>
     <div class="reminder"><label><input type="checkbox" id="rem-on" ${state.reminder.on ? "checked" : ""}> ${t("reminder")}</label>
       <input type="time" id="rem-time" value="${state.reminder.time}"></div>
@@ -641,8 +720,25 @@ function readPlace(key: string): string | null {
   return el ? parsePlaces(el.value).join(",") : null;
 }
 
+function readRules(): Rules {
+  const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null);
+  const r = trip().rules;
+  return {
+    directOnly: v("r-direct")?.checked ?? r.directOnly,
+    maxStops: Math.max(0, Math.min(3, Number(v("r-stops")?.value ?? r.maxStops))),
+    earliest: v("r-earliest")?.value || "00:00",
+    latest: v("r-latest")?.value || "23:59",
+  };
+}
+
 function saveSettings() {
   const tr = trip();
+  const rules = readRules();
+  if (JSON.stringify(rules) !== JSON.stringify(tr.rules)) {
+    tr.rules = rules;
+    tr.simpleSaved = null;
+    tr.saved = null;
+  }
   const kind = state.draftKind ?? tr.kind;
   const name = (document.getElementById("trip-name") as HTMLInputElement | null)?.value.trim() ?? tr.name;
   if (kind === "simple") {
@@ -764,7 +860,7 @@ function bind() {
   });
   document.querySelectorAll<HTMLInputElement>("[data-src]").forEach((c) => {
     c.onchange = () => {
-      state.sources[c.dataset.src as "google" | "wizz"] = c.checked;
+      state.sources[c.dataset.src as keyof Sources] = c.checked;
       store.set("sources", state.sources);
     };
   });
@@ -808,8 +904,59 @@ function bind() {
     persist();
     render();
   };
+  const exp = document.getElementById("trip-export");
+  if (exp) exp.onclick = async () => {
+    const { saved, simpleSaved, lastPrices, ...plan } = trip();
+    void saved; void simpleSaved; void lastPrices;
+    const json = JSON.stringify({ format: "trip-flights/1", trip: plan }, null, 1);
+    if (isNative()) await shareText(trip().name || defaultName(trip()), json);
+    else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+      a.download = `${(trip().name || "trip").replace(/[^\w\u0590-\u05ff -]/g, "")}.json`;
+      a.click();
+    }
+  };
+  const imp = document.getElementById("trip-import") as HTMLInputElement | null;
+  if (imp) imp.onchange = async () => {
+    const f = imp.files?.[0];
+    if (!f) return;
+    try {
+      addTrip(JSON.parse(await f.text()));
+      flash(t("imported"));
+    } catch {
+      flash(t("importFailed"));
+    }
+  };
+  const sample = document.getElementById("trip-sample");
+  if (sample) sample.onclick = async () => {
+    const data = (await import("../samples/reference-trip.json")).default;
+    addTrip(data);
+    flash(t("imported"));
+  };
   const go = document.getElementById("go");
   if (go) go.onclick = () => void runSearch();
+}
+
+/** Adds a trip from an exported file (format trip-flights/1). */
+function addTrip(input: unknown) {
+  const data = input as { format?: string; trip?: Partial<Trip> };
+  if (data?.format !== "trip-flights/1" || !data.trip || (data.trip.kind !== "simple" && data.trip.kind !== "group")) throw new Error("bad file");
+  const x = data.trip;
+  const tr: Trip = {
+    ...newTrip(x.kind!),
+    name: String(x.name ?? ""),
+    simple: { ...defaultSimple(), ...x.simple },
+    group: { ...DEFAULT_SETTINGS, ...x.group },
+    rules: { ...DEFAULT_RULES, ...x.rules },
+    history: Array.isArray(x.history) ? x.history : [],
+    lowest: typeof x.lowest === "number" ? x.lowest : null,
+  };
+  state.trips.push(tr);
+  state.activeId = tr.id;
+  state.settingsOpen = true;
+  persist();
+  render();
 }
 
 // ---------------------------------------------------------------- search
@@ -832,11 +979,13 @@ async function runSearch() {
   const searcher = createSearcher(nativeHttp, getLang(), state.sources, {
     blocked: (src, reason) => say(t("blocked", { src, reason })),
     failed: (src, reason) => say(t("failed", { src, err: reason })),
-  });
+    rechecked: (key, before, after, ok) => say(t(ok ? "recheckOk" : "recheckBad", { what: key.split("|").slice(1, 4).join(" "), before: usd(before), after: usd(after) })),
+  }, { rules: tr.rules, previous: tr.lastPrices });
   const time = new Date().toISOString();
   try {
     let best: number | null = null;
-    let byCity: Record<string, number> = {};
+    const byCity: Record<string, number> = {};
+    const legs: Record<string, number> = {};
     if (tr.kind === "simple") {
       const L = simpleLegs(tr.simple);
       say(t("searchRoute", { from: places(tr.simple.from), to: places(tr.simple.to) }));
@@ -847,6 +996,10 @@ async function runSearch() {
       tr.simpleSaved = { time, outbound, inbound };
       const combos = bestCombos(outbound, inbound, tr.simple.oneWay);
       best = combos[0] ? Math.round(combos[0].total) : null;
+      const minOf = (l: Offer[]) => (l.length ? Math.round(Math.min(...l.map((o) => o.totalUsd))) : undefined);
+      const o = minOf(outbound), b = minOf(inbound);
+      if (o != null) legs[`${places(tr.simple.from)}${arrow()}${places(tr.simple.to)}`] = o;
+      if (b != null) legs[`${places(tr.simple.to)}${arrow()}${places(tr.simple.from)}`] = b;
       say(combos.length ? t("doneSimple", { n: outbound.length + inbound.length }) : t("noneSimple"));
     } else {
       const its = await buildItineraries(tr.group, searcher.legs, (s) => say(t("searchCity", { city: cityName(s) })));
@@ -854,10 +1007,15 @@ async function runSearch() {
       const complete = its.filter((i) => i.complete);
       for (const i of complete) byCity[i.stopover.en] = Math.round(i.total);
       best = complete[0] ? Math.round(complete[0].total) : null;
+      if (complete[0]) for (const l of LEG_ORDER) {
+        const o = complete[0].legs[l];
+        if (o) legs[`${cityName(complete[0].stopover)}: ${legLabel(l, cityName(complete[0].stopover))}`] = Math.round(o.totalUsd);
+      }
       say(complete.length ? t("done", { n: complete.length }) : t("noneFound"));
     }
     if (searcher.dropped().includes("Google")) say(t("googleTip"));
-    tr.history = [...tr.history, { time, best, byCity }].slice(-100);
+    tr.history = [...tr.history, { time, best, byCity, legs }].slice(-100);
+    tr.lastPrices = { ...tr.lastPrices, ...searcher.observed() };
     if (best != null && (tr.lowest == null || best < tr.lowest)) {
       if (tr.lowest != null) say(t("newLow") + " " + usd(best));
       tr.lowest = best;

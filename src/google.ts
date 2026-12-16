@@ -61,5 +61,10 @@ export async function searchGoogle(http: Http, from: string, to: string, date: s
   if (/unusual traffic|\/sorry\/index/i.test(r.text)) throw new GoogleBlocked("captcha (unusual traffic)");
   const book = googleFlightsUrl(from, to, date, pax, lang);
   // Google's price for a multi-passenger search is the total for everyone, in the requested currency (USD).
-  return parseGoogleOffers(r.text, pax, book).map(({ price, ...o }) => ({ ...o, totalUsd: price }));
+  const today = new Date().toISOString().slice(0, 10);
+  return parseGoogleOffers(r.text, pax, book).map(({ price, ...o }) => ({
+    ...o,
+    totalUsd: price,
+    quote: { currency: "USD", amount: price, usdRate: 1, rateDate: today },
+  }));
 }

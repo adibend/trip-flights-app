@@ -148,7 +148,7 @@ export function cityEntries(lang: "he" | "en"): { label: string; codes: string[]
   }
   return [...byCity]
     .filter(([, c]) => c.length > 1)
-    .map(([en, c]) => ({ label: `${airport(c[0])!.city[lang]} · ${lang === "he" ? "כל השדות" : "all airports"} (${c.join(",")})`, codes: c }));
+    .map(([, c]) => ({ label: `${airport(c[0])!.city[lang]} · ${lang === "he" ? "כל השדות" : "all airports"} (${c.join(",")})`, codes: c }));
 }
 
 /**

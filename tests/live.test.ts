@@ -5,6 +5,7 @@ import type { Http } from "../src/http";
 import { DESKTOP_UA } from "../src/http";
 import { searchGoogle } from "../src/google";
 import { WizzClient } from "../src/wizz";
+import { searchRyanair } from "../src/ryanair";
 
 const jar = new Map<string, string>();
 const nodeHttp: Http = {
@@ -74,6 +75,13 @@ describe.skipIf(!process.env.LIVE)("live sites", () => {
     console.log(`Google TLV-OTP ${ahead}: ${offers.length} offers, cheapest $${Math.min(...offers.map((o) => o.totalUsd))}`);
     expect(offers.length).toBeGreaterThan(0);
     expect(offers[0].totalUsd).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("Ryanair fare finder returns fares", async () => {
+    const days = [0, 1, 2, 3, 4, 5, 6].map((n) => new Date(Date.now() + (60 + n) * 86_400_000).toISOString().slice(0, 10));
+    const offers = await searchRyanair(nodeHttp, "STN", "BGY", days, 2, "en");
+    console.log(`Ryanair STN-BGY ${days[0]}..: ${offers.length} offers, cheapest $${Math.min(...offers.map((o) => o.totalUsd))}`);
+    expect(offers.length).toBeGreaterThan(0);
   }, 60_000);
 
   it("Wizz Air timetable returns fares", async () => {

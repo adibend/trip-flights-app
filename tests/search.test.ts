@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { createSearcher, mergeSources, passesRules, DEFAULT_RULES, priceKey } from "../src/search";
+import type { Http } from "../src/http";
+import type { Offer } from "../src/types";
+
+const o = (extra: Partial<Offer>): Offer => ({
+  source: "google", from: "TLV", to: "WAW", depDate: "2027-03-10", depTime: "06:10", totalUsd: 100, pax: 1,
+  airlines: ["Wizz Air"], stops: 0, bookUrl: "g", ...extra,
+});
+
+describe("rules", () => {
+  it("filters by direct-only, max stops and departure window", () => {
+    expect(passesRules(o({ stops: 1 }), { ...DEFAULT_RULES, directOnly: true })).toBe(false);
+    expect(passesRules(o({ stops: 2 }), { ...DEFAULT_RULES, maxStops: 1 })).toBe(false);
+    expect(passesRules(o({ depTime: "05:30" }), { ...DEFAULT_RULES, earliest: "06:00" })).toBe(false);
+    expect(passesRules(o({ depTime: "22:30" }), { ...DEFAULT_RULES, latest: "22:00" })).toBe(false);
+    expect(passesRules(o({}), DEFAULT_RULES)).toBe(true);
+  });
+});
+
+describe("mergeSources", () => {
+  it("keeps one copy of the same flight, cheapest first, and lists the other sources", () => {
+    const merged = mergeSources([o({ totalUsd: 110 }), o({ source: "wizz", totalUsd: 95, bookUrl: "w", airlines: ["WIZZ AIR"] }), o({ depTime: "18:00" })]);
+    expect(merged).toHaveLength(2);
+    const m = merged.find((x) => x.depTime === "06:10")!;
+    expect(m).toMatchObject({ source: "wizz", totalUsd: 95 });
+    expect(m.alsoAt).toEqual([{ source: "google", totalUsd: 110, bookUrl: "g" }]);
+  });
+});
+
+describe("price re-check", () => {
+  // Wizz endpoint stub whose price we can change between calls.
+  const make = (prices: number[]) => {
+    let call = 0;
+    const http: Http = {
+      async getText() { return { status: 200, text: "" }; },
+      async postJson() {
+        const p = prices[Math.min(call++, prices.length - 1)];
+        return { status: 200, json: { outboundFlights: [{ departureStation: "TLV", arrivalStation: "WAW", departureDate: "2027-03-10T00:00:00", price: { amount: p, currencyCode: "USD" }, departureDates: [{ date: "2027-03-10T06:10:00" }] }] } };
+      },
+      async getJson() { return { rates: { USD: 1 }, date: "2026-12-16" }; },
+      async cookie() { return undefined; },
+    };
+    return { http, calls: () => call };
+  };
+  const key = priceKey("wizz", "TLV", "WAW", "2027-03-10", 1);
+  const run = async (prices: number[], previous: number) => {
+    const { http, calls } = make(prices);
+    const events: string[] = [];
+    const s = createSearcher(http, "en", { google: false, wizz: true, ryanair: false },
+      { blocked: () => {}, failed: () => {}, rechecked: (_k, b, a, ok) => events.push(`${b}->${a}:${ok}`) },
+      { previous: { [key]: previous }, sleep: async () => {} });
+    const offers = await s.legs(["TLV"], ["WAW"], ["2027-03-10"], 1);
+    return { offers, events, calls: calls(), observed: s.observed()[key] };
+  };
+
+  it("does not re-check small moves", async () => {
+    const r = await run([102], 100);
+    expect(r.calls).toBe(1);
+    expect(r.offers[0].unverified).toBeUndefined();
+    expect(r.observed).toBe(102);
+  });
+  it("re-checks a jump and keeps it when the second check agrees", async () => {
+    const r = await run([80, 80.5], 100);
+    expect(r.calls).toBe(2);
+    expect(r.events).toEqual(["100->80.5:true"]);
+    expect(r.offers[0].totalUsd).toBe(80.5);
+    expect(r.observed).toBe(80.5);
+  });
+  it("flags a jump the second check doesn't confirm and keeps the last verified value", async () => {
+    const r = await run([60, 99], 100);
+    expect(r.offers[0].unverified).toBe(true);
+    expect(r.observed).toBe(100);
+  });
+});

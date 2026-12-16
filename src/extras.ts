@@ -8,7 +8,28 @@ import { placeName } from "./trip";
 export interface HistoryPoint {
   time: string;
   best: number | null;
-  byCity: Record<string, number>;
+  byCity: Record<string, number>; // total per alternative (meeting city)
+  legs?: Record<string, number>; // cheapest per leg, keyed by a readable leg name
+}
+
+/** Tiny trend line for a list of values (nulls are gaps). */
+export function sparkline(values: (number | null | undefined)[], w = 90, h = 24): string {
+  const pts = values.map((v, i) => [i, v] as const).filter((p): p is readonly [number, number] => p[1] != null);
+  if (pts.length < 2) return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"></svg>`;
+  const vs = pts.map((p) => p[1]);
+  const lo = Math.min(...vs), hi = Math.max(...vs);
+  const n = values.length - 1 || 1;
+  const x = (i: number) => 2 + (i / n) * (w - 4);
+  const y = (v: number) => h - 3 - ((v - lo) / (hi - lo || 1)) * (h - 6);
+  const d = pts.map((p, k) => `${k ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+  const last = pts[pts.length - 1];
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="${d}"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="2.5"/></svg>`;
+}
+
+/** Change of the last value vs the one before it, for "▼ $12" labels. */
+export function lastChange(values: (number | null | undefined)[]): number | null {
+  const v = values.filter((x): x is number => x != null);
+  return v.length >= 2 ? v[v.length - 1] - v[v.length - 2] : null;
 }
 
 /** Line chart of the cheapest total per search, with the record-low reference line. */

@@ -28,6 +28,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Lint
+        run: npm run lint
       - name: Unit tests
         run: npm test
       - name: Type-check and build
@@ -73,14 +75,29 @@ jobs:
           java-version: 21
           distribution: zulu
           cache: gradle
-      - name: Build APK
+      - name: Unpack the private signing key (if configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "RELEASE_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Signing with the private release key."
+          else
+            echo "::warning::No ANDROID_KEYSTORE_B64 secret: signing with the shared debug key. See scripts/make-signing-key.sh."
+          fi
+      - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleDebug --stacktrace
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
       - name: Android unit tests
         working-directory: android
         run: ./gradlew testDebugUnitTest
       - name: Name the APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk trip-flights.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk trip-flights.apk
       - uses: actions/upload-artifact@v7
         with:
           name: apk
