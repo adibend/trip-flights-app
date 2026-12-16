@@ -72,7 +72,16 @@ describe.skipIf(!process.env.LIVE)("live sites", () => {
     for (let round = 0; round < 3; round++)
       for (const [name, url] of Object.entries(variants)) {
         const r = await nodeHttp.getText(url, { "Accept-Language": "en-US,en;q=0.9" });
-        console.log(`variant ${name} #${round}: ${r.status} title=${r.text.match(/<title>([^<]*)/)?.[1]} ds1=${r.text.includes('class="ds:1"')}`);
+        const m = r.text.match(/<script[^>]*class="ds:1"[^>]*>([\s\S]*?)<\/script>/);
+        let shape = "";
+        try {
+          const js = m![1];
+          const p = JSON.parse(js.slice(js.indexOf("data:") + 5, js.lastIndexOf(",")));
+          shape = `best=${p?.[2]?.[0]?.length ?? "null"} other=${p?.[3]?.[0]?.length ?? "null"}`;
+        } catch (e) {
+          shape = "unparsed " + (e as Error).message.slice(0, 40);
+        }
+        console.log(`variant ${name} #${round}: ${r.status} title=${r.text.match(/<title>([^<]*)/)?.[1]} ${shape}`);
       }
   }, 120_000);
 

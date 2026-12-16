@@ -20,8 +20,10 @@ export function parseGoogleOffers(html: string, pax: number, bookUrl: string): (
   data = data.slice(0, data.lastIndexOf(","));
   if (data.endsWith("errorHasStatus: true")) return [];
   const payload = JSON.parse(data);
-  const rows = payload?.[3]?.[0];
-  if (!rows) return [];
+  // Google splits results into "best" (payload[2]) and "other" (payload[3]) flights;
+  // either list can be empty, so read both.
+  const rows = [...(Array.isArray(payload?.[2]?.[0]) ? payload[2][0] : []), ...(Array.isArray(payload?.[3]?.[0]) ? payload[3][0] : [])];
+  if (!rows.length) return [];
   const out: (Omit<Offer, "totalUsd"> & { price: number })[] = [];
   for (const k of rows) {
     const flight = k[0];

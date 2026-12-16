@@ -11,8 +11,9 @@ function flight(price: number, airlines: string[], segs: unknown[][]) {
   f[0] = "multi"; f[1] = airlines; f[2] = segs; f[22] = [null, null, null, null, null, null, null, 100, 110];
   return [f, [[null, price]]];
 }
-export function googlePage(rows: unknown[] | null): string {
+export function googlePage(rows: unknown[] | null, best: unknown[] | null = null): string {
   const payload: unknown[] = Array(8).fill(null);
+  payload[2] = [best];
   payload[3] = [rows];
   payload[7] = [null, [[["OW", "Oneworld"]], [["RO", "TAROM"]]]];
   return `<html><script class="ds:1" nonce="x">AF_initDataCallback({key: 'ds:1', hash: '2', data:${JSON.stringify(payload)}, sideChannel: {}});</script></html>`;
