@@ -202,7 +202,7 @@ function boardingPass(): string {
     to = codeList(M().dest)[0] ?? "";
     via = t("stopover");
   }
-  const end = (code: string) => `<div class="pass-end"><b>${code ? esc(code) : "···"}</b><span>${code ? esc(place(code)) : t("fTo")}</span></div>`;
+  const end = (code: string) => `<div class="pass-end"><b>${code ? esc(code) : "···"}</b><span>${code ? esc(place(code)) : "&nbsp;"}</span></div>`;
   return `<div class="pass">
     <div class="pass-main">
       <h1>${esc(tr.name || defaultName(tr))}</h1>
