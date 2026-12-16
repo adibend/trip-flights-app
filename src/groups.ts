@@ -32,6 +32,7 @@ export interface MultiTrip {
   autoHubs: boolean; // also try a wider list of European hubs
   hubDirect: boolean; // flights into and out of the hub must be direct
   destEvent: string; // optional event at the destination
+  aiHubs?: string; // meeting cities suggested by Smart routes (AI), priced like the others
 }
 
 export type LegKind = "via" | "toHub" | "toDest" | "home";
@@ -89,6 +90,7 @@ export function hubsFor(t: MultiTrip): Stopover[] {
   BUILTIN_HUBS.filter((h) => t.hubs.includes(h.airports[0])).forEach(add);
   codeList(t.extraHubs).forEach((c) => add(cityOf(c)));
   if (t.autoHubs) AUTO_HUB_CODES.map(cityOf).forEach(add);
+  codeList(t.aiHubs ?? "").forEach((c) => add(cityOf(c)));
   return out;
 }
 
@@ -149,7 +151,7 @@ export interface PlanResult {
   rejected: Rejection[];
 }
 
-export async function planMulti(t: MultiTrip, search: LegSearch, onHub?: (h: Stopover) => void): Promise<PlanResult> {
+export async function planMulti(t: MultiTrip, search: LegSearch, onHub?: (h: Stopover) => void, onHubDone?: (h: Stopover, done: number, total: number) => void): Promise<PlanResult> {
   const dest = codeList(t.dest);
   const all = totalPax(t);
   const destLast = t.destBy.slice(0, 10);
@@ -172,7 +174,9 @@ export async function planMulti(t: MultiTrip, search: LegSearch, onHub?: (h: Sto
 
   const plans: Plan[] = [];
   const rejected: Rejection[] = [];
-  await Promise.all(hubsFor(t).map(async (hub) => {
+  const hubList = hubsFor(t);
+  let doneHubs = 0;
+  await Promise.all(hubList.map((hub) => (async () => {
     onHub?.(hub);
     const hubName = hub.en;
     // 1. The hub must have a flight to the destination landing in time.
@@ -209,7 +213,7 @@ export async function planMulti(t: MultiTrip, search: LegSearch, onHub?: (h: Sto
     }
     if (!best) return rejected.push({ hub, reason: "noDates", vars: { hub: hubName, min: String(t.meetDaysMin), max: String(t.meetDaysMax) } });
     plans.push(best);
-  }));
+  })().finally(() => onHubDone?.(hub, ++doneHubs, hubList.length))));
   plans.sort((a, b) => Number(b.complete) - Number(a.complete) || a.score - b.score);
   return { plans, rejected };
 }

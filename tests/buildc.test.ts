@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { advice, compareSnapshots, DEFAULT_THRESHOLDS, isDue, lastSlot, type Snapshot } from "../src/alerts";
-import { bestPrice, hotelSearchLinks, nights, verdict, type Hotel, type SitePrice } from "../src/hotels";
+import { adultsPerRoom, bestPrice, hotelSearchLinks, nights, verdict, type Hotel, type SitePrice } from "../src/hotels";
 import { tripCost } from "../src/costs";
 
 const snap = (legs: Record<string, [number, string]>, alts: Record<string, number> = {}, dest: string[] = []): Snapshot => ({
@@ -53,7 +53,19 @@ describe("hotels", () => {
     const l = hotelSearchLinks(stop, 8, "en");
     expect(l.Booking).toContain("group_adults=4&group_children=1&age=17&no_rooms=2");
     expect(decodeURIComponent(l.Booking)).toContain("ht_id=204;review_score=80;mealplan=1");
-    expect(l.Expedia).toContain("adults=5");
+    expect(l.Expedia).toContain("destination=Cluj%2C%20Romania");
+    expect(l.Expedia).toContain("rooms=2&adults=2%2C2&children=1_17");
+    expect(l["Hotels.com"]).toContain("startDate=2027-08-05&endDate=2027-08-09");
+    expect(decodeURIComponent(l["Google Hotels"])).toContain("hotels in Cluj, Romania from Aug 5, 2027 to Aug 9, 2027 for 5 adults in 2 rooms");
+    expect(l.Kayak).toContain("/hotels/Cluj/2027-08-05/2027-08-09/5adults/2rooms");
+    expect(l.Booking).toContain("ss=Cluj&checkin");
+  });
+  it("splits adults over rooms and keeps the country for Warsaw", () => {
+    expect(adultsPerRoom(5, 2)).toEqual([3, 2]);
+    expect(adultsPerRoom(2, 3)).toEqual([1, 1]);
+    const l = hotelSearchLinks({ key: "dest", code: "WAW", checkin: "2027-02-10", checkout: "2027-02-14", adults: 2, childAges: [], rooms: 1 }, 8, "en");
+    expect(l.Expedia).toContain("destination=Warsaw%2C%20Poland&startDate=2027-02-10&endDate=2027-02-14&rooms=1&adults=2");
+    expect(l.Booking).toContain("checkin=2027-02-10&checkout=2027-02-14&group_adults=2&group_children=0&no_rooms=1");
   });
 });
 

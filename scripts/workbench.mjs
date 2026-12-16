@@ -17,7 +17,8 @@ await mkdir(OUT, { recursive: true });
 const EUR_USD = 1.08;
 const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 // Bucharest legs are cheaper, like the real 2027 search, so that option is always among the top 3.
-const price = (from, to, date, base) => base + (hash(from + to + date) % 120) - (from === "OTP" || to === "OTP" ? 40 : 0);
+const price = (from, to, date, base) => base + (hash(from + to + date) % 120) - (from === "OTP" || to === "OTP" ? 40 : 0) - (from === "SBZ" || to === "SBZ" ? 70 : 0);
+const aiCalls = [];
 let googleBlocked = false;
 const calls = { google: 0, wizz: 0, ryanair: 0, fx: 0 };
 
@@ -118,6 +119,8 @@ async function step(name, fn) {
 const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
 const money = (s) => Number(String(s).replace(/[^\d.]/g, ""));
 const text = () => page.locator("body").innerText();
+// The fixed bottom tab bar can cover an element scrolled just into view; centre it before tapping.
+const tap = async (sel) => { const l = page.locator(sel); await l.evaluate((e) => e.scrollIntoView({ block: "center" })); await l.click(); };
 
 const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
 const ctx = await browser.newContext({ viewport: { width: 412, height: 900 }, acceptDownloads: true, locale: "en-GB" });
@@ -136,6 +139,25 @@ await ctx.route("**/*", async (route) => {
   if (url.includes("be.wizzair.com") && url.includes("timetableV2")) { calls.wizz++; return json(wizz(JSON.parse(route.request().postData()))); }
   if (url.includes("wizzair.com")) return route.fulfill({ status: 200, headers: cors, body: "<html>be.wizzair.com/29.14.0/Api</html>" });
   if (url.includes("ryanair.com/api/farfnd")) { calls.ryanair++; const r = ryanair(url); return r ? json(r) : json({ message: "no route" }, 404); }
+  if (url.includes("api.x.ai/v1/chat/completions") || url.includes("api.groq.com/openai/v1/chat/completions")) {
+    const auth = route.request().headers()["authorization"] || "";
+    const body = JSON.parse(route.request().postData() || "{}");
+    aiCalls.push({ auth, body });
+    if (auth !== "Bearer xai-workbench") return json({ error: { message: "Invalid API Key" } }, 401);
+    if (/turn a traveller's request/.test(body.messages[0].content)) {
+      // Trip assistant: answer like the model would for the sister's request (in Hebrew).
+      const content = JSON.stringify({ kind: "simple", name: "אחותי לוורשה", simple: { from: "TLV", to: "WAW", departFrom: "2027-02-10", departTo: "2027-02-10", oneWay: false, returnFrom: "2027-02-14", returnTo: "2027-02-14", pax: 2 },
+        directOnly: true, summary: "טיסה ישירה מתל אביב לוורשה, 10-14 בפברואר 2027, לשני אנשים.", questions: ["האם גם נמל מודלין (WMI) מתאים?"] });
+      return json({ choices: [{ message: { role: "assistant", content } }] });
+    }
+    const content = JSON.stringify({ note: "Sibiu and Iasi have nonstop Wizz flights from Tel Aviv and London.", suggestions: [
+      { code: "SBZ", city: "Sibiu", why: "Wizz flies TLV-SBZ and LTN-SBZ; 2.5 hours by road or a short hop to Cluj" },
+      { code: "IAS", city: "Iasi", why: "Wizz base with flights from Tel Aviv and London" },
+      { code: "OTP", city: "Bucharest", why: "already tried" },
+      { code: "XQQ", city: "Nowhere", why: "invented" },
+    ] });
+    return json({ choices: [{ message: { role: "assistant", content } }] });
+  }
   if (url.includes("frankfurter")) { calls.fx++; return json(fx(url)); }
   if (url.includes("version.json")) return json({ build: 0 });
   opened.push(url);
@@ -284,6 +306,10 @@ await step("Sample trip loads (couple via London + family) and searches", async 
   await page.locator("#trip-sample").click();
   await page.getByText("Trip added").first().waitFor();
   await page.locator("#go").click();
+  await page.locator(".prog.float").waitFor();
+  await page.waitForFunction(() => /Checked [1-9]/.test(document.querySelector(".prog.float")?.textContent || ""), null, { timeout: 200000 });
+  await page.locator("#sec-search").evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await page.screenshot({ path: `${OUT}/progress.png` });
   await page.getByText(/Search finished|No complete itinerary/).first().waitFor({ timeout: 400000 });
   const t = await text();
   expect(/3 options to choose from/.test(t), "no 3 options for the group trip");
@@ -346,6 +372,70 @@ await step("Checkboxes sit next to their labels", async () => {
   const stops = page.locator("#r-stops");
   expect(await stops.isDisabled(), "max stops editable while direct-only is on");
 });
+await step("Smart routes (AI): no key yet - asks for one", async () => {
+  const card = page.locator("#sec-ai");
+  await card.scrollIntoViewIfNeeded();
+  expect(await page.locator("#ai-go").isDisabled(), "AI button enabled without a key");
+  expect(await page.locator("#ai-settings").getAttribute("open") !== null, "AI settings not open without a key");
+  expect((await page.locator("#ai-model").inputValue()) === "grok-4.7", "default model is not grok-4.7");
+});
+await step("Smart routes (AI): a wrong key gives a clear message", async () => {
+  await page.locator("#ai-key").fill("xai-wrong");
+  await tap("#ai-save");
+  await tap("#ai-go");
+  await page.getByText("The provider refused the key").first().waitFor();
+});
+await step("Smart routes (AI): suggestions are priced with real fares and ranked", async () => {
+  expect((await page.locator("#ai-settings").getAttribute("open")) !== null, "AI settings didn't open after a refused key");
+  await page.locator("#ai-key").fill("xai-workbench");
+  await tap("#ai-save");
+  await tap("#ai-go");
+  await page.locator("#sec-ai .ai-out", { hasText: "$" }).first().waitFor({ timeout: 400000 });
+  await page.locator("#go:not([disabled])").waitFor({ timeout: 400000 });
+  const call = aiCalls[aiCalls.length - 1];
+  const prompt = call.body.messages.map((x) => x.content).join("\n");
+  expect(/nonstop flights only/.test(prompt) && /Already tried: OTP, MXP/.test(prompt) && /Priced so far/.test(prompt), "prompt lacks rules / history");
+  expect(call.body.model === "grok-4.7" && call.body.response_format?.type === "json_object", "wrong model or no JSON mode");
+  const card = page.locator("#sec-ai");
+  const ct = await card.innerText();
+  expect(/Sibiu/.test(ct) && /Iasi/.test(ct) && !/Nowhere|XQQ/.test(ct), `suggestions shown: ${ct.slice(0, 200)}`);
+  const sibiu = (ct.match(/Sibiu[^\n]*\n?[^\n]*(\$[\d,]+ · #\d+ of \d+)/) || [])[1];
+  expect(sibiu, `Sibiu wasn't priced: ${ct.slice(0, 300)}`);
+  const best = page.locator(".opt").first();
+  const bt = await best.innerText();
+  expect(/Meet in Sibiu/.test(bt) && /AI/.test(bt), "the AI city didn't reach the top option");
+  expect(!/\d stops?/.test(bt), "AI option has connecting flights");
+  await card.screenshot({ path: `${OUT}/ai-card.png` });
+  await best.screenshot({ path: `${OUT}/ai-best.png` });
+  return `Sibiu ${sibiu}; the 3 options now start with the AI city`;
+});
+await step("Smart routes (AI): remove AI cities", async () => {
+  await tap("#ai-clear");
+  await page.waitForTimeout(300);
+  expect(!(await page.locator("#ai-clear").count()), "AI cities still set");
+  expect(!/Sibiu/.test(await page.locator("#sec-ai").innerText()), "suggestions still listed");
+});
+await step("Plan with AI: a request in Hebrew becomes a trip to check, save and search", async () => {
+  const n = await page.locator("#trip-pick option").count();
+  await page.locator("#ask-text").fill("אחותי רוצה לטוס מתל אביב לוורשה ב-10 עד 14 בפברואר, שני אנשים, רק טיסות ישירות");
+  await tap("#ask-go");
+  await page.getByText("Trip created").first().waitFor();
+  const call = aiCalls[aiCalls.length - 1];
+  expect(/Request: אחותי רוצה לטוס/.test(call.body.messages[1].content), "request not sent to the model");
+  expect((await page.locator("#trip-pick option").count()) === n + 1, "no new trip");
+  expect((await page.locator('[data-place="to"]').inputValue()).includes("WAW"), "destination not filled");
+  expect((await page.locator('[data-simple="departFrom"]').inputValue()) === "2027-02-10", "dates not filled");
+  expect((await page.locator('[data-simple="pax"]').inputValue()) === "2", "travellers not filled");
+  expect(await page.locator("#r-direct").isChecked(), "direct only not set");
+  expect(/מודלין/.test(await page.locator("#sec-ask").innerText()), "the model's question isn't shown");
+  await page.locator("#sec-ask").screenshot({ path: `${OUT}/ask-card.png` });
+  await save();
+  await page.locator("h1", { hasText: "אחותי לוורשה" }).waitFor();
+  await search(/Search finished/);
+  const card = await threeOptions();
+  expect(/10\.02/.test(await card.innerText()), "options aren't on 10.02");
+  return "trip 'אחותי לוורשה' created, saved and searched";
+});
 await step("Hotels: one site = single source, two sites = verified, Trip.com not counted", async () => {
   const stop = page.locator("[data-new-hotel]").first();
   await stop.fill("Hotel Workbench");
@@ -387,9 +477,9 @@ await step("Trip cost adds flights + hotels + extras", async () => {
   await page.locator('[data-extra="bagFlights"]').fill("2"); await page.locator('[data-extra="bagFlights"]').dispatchEvent("change");
   await page.waitForTimeout(300);
   const withBags = await total();
-  const people = 5; // sample trip: couple (2) + family (3)
+  const people = Number(((await page.locator(".pass .sub").innerText()).match(/(\d+) travell?ers?/) || [])[1]);
   expect(Math.abs(withBags - after - 20 * 2 * people) < 1, `bags added ${withBags - after}, expected ${20 * 2 * people}`);
-  return `$${before} → +$100 other → +$200 bags (5 people × 2 flights) = $${withBags}`;
+  return `$${before} → +$100 other → +$${20 * 2 * people} bags (${people} people × 2 flights) = $${withBags}`;
 });
 await step("Tracking settings save (times and thresholds)", async () => {
   if (!(await page.locator("#bg-times").count())) return "phone-only card (background checks) - covered by the emulator test";

@@ -15,6 +15,8 @@ import { BUILD, checkForUpdate, type UpdateInfo } from "./update";
 import type { Offer } from "./types";
 import { compareUrls } from "./links";
 import { isNative, nativeHttp } from "./http";
+import { draftTrip } from "./assistant";
+import { AI_PROVIDERS, AiError, DEFAULT_AI, suggestHubs, type AiConfig, type AiProvider, type AiRun } from "./ai";
 import { DEFAULT_RULES, DEFAULT_SOURCES, type Rules, type Sources } from "./search";
 import { daysUntil, historyChart, lastChange, shareText, sparkline, type HistoryPoint } from "./extras";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -61,6 +63,16 @@ interface State {
   tracking: Tracking;
   toast: string;
   update: UpdateInfo | null;
+  ai: AiConfig;
+  aiBusy: boolean;
+  aiError: string;
+  aiOpen: boolean; // AI settings expanded (kept across re-renders)
+  askText: string;
+  askBusy: boolean;
+  askError: string;
+  askNote: { summary: string; questions: string[] } | null;
+  prog: { done: number; total: number; last: string; start: number } | null;
+  summary: string; // the outcome of the last search, shown above the details
 }
 
 const store = {
@@ -131,6 +143,16 @@ const state: State = {
   draftKind: null,
   draftMulti: null,
   tracking: { ...defaultTracking(), ...store.get<Partial<Tracking>>("tracking", {}) },
+  ai: { ...DEFAULT_AI, ...store.get<Partial<AiConfig>>("ai", {}) },
+  aiBusy: false,
+  aiError: "",
+  aiOpen: false,
+  askText: "",
+  askBusy: false,
+  askError: "",
+  askNote: null,
+  prog: null,
+  summary: "",
   toast: "",
   update: null,
 };
@@ -265,6 +287,7 @@ function render() {
     ${boardingPass()}
   </header>
 
+  ${assistantCard()}
   ${state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.build })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : ""}
   ${rateLine()}
 
@@ -285,9 +308,10 @@ function render() {
   <p class="muted small">${t("note")}</p>
   <p class="muted small">v1.0.${BUILD} · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>
   ${placeDatalist()}
+  ${progressHtml(true)}
   ${tabBar()}
   <div class="tip" id="tip" hidden></div>
-  ${state.toast ? `<div class="toast">${esc(state.toast)}</div>` : ""}`;
+`;
   bind();
 }
 
@@ -614,6 +638,7 @@ function groupView(): string {
   return `
   ${settingsCard()}
   ${groupOptions(all)}
+  ${aiCard()}
   ${mapCard()}
   <section class="card">
     <h2>${t("timeline")}</h2>
@@ -641,7 +666,7 @@ function groupOptions(all: Row[]): string {
   if (!top.length) return "";
   const base = top[0].total;
   return `<section class="card" id="sec-flights"><h2>${t("threeOptions")}</h2><div class="opts">${top.map((r, i) => `<div class="opt ${i === 0 ? "best" : ""}">
-    <div class="opt-head"><span class="opt-n">${i + 1}</span><span class="opt-tag">${t("stopoverIn", { city: esc(r.name) })}</span><b>${usd(r.total)}</b></div>
+    <div class="opt-head"><span class="opt-n">${i + 1}</span><span class="opt-tag">${t("stopoverIn", { city: esc(r.name) })}${isAiHub(r.plan!.hub.airports) ? ` <span class="ai-badge">AI</span>` : ""}</span><b>${usd(r.total)}</b></div>
     ${i ? `<p class="muted small">${t("moreThan", { d: usd(r.total - base) })}</p>` : ""}
     ${r.plan!.legs.filter((l) => l.offer).map((l) => flightRow(l.offer!, legName(l), true)).join("")}</div>`).join("")}</div></section>`;
 }
@@ -823,6 +848,141 @@ function detail(r: Row): string {
     <p class="muted small">${checked ? `${t("checked")} ${fmtTime(checked)} · ` : ""}${t("usdNote")}</p></details>`;
 }
 
+// ---------------------------------------------------------------- smart routes (AI)
+const aiRunOf = (): AiRun | null => (trip().x as TripExtras & { ai?: AiRun | null }).ai ?? null;
+const isAiHub = (airports: string[]) => codeList(M().aiHubs ?? "").some((c) => airports.includes(c));
+
+/** What happened to an AI suggestion once priced: its total and rank, or why it was rejected. */
+function aiOutcome(code: string): string {
+  const res = trip().multiSaved;
+  if (!res) return t("aiNotPriced");
+  const ranked = res.plans.filter((p) => p.complete);
+  const i = ranked.findIndex((p) => p.hub.airports.includes(code));
+  if (i >= 0) return t("aiPriced", { total: usd(ranked[i].total), rank: String(i + 1), n: String(ranked.length) });
+  const rej = res.rejected.find((r) => r.hub.airports.includes(code));
+  if (rej) return t(("rej_" + rej.reason) as "rej_noToDest", { ...rej.vars, hub: cityName(rej.hub), dest: places(rej.vars.dest ?? ""), from: places(rej.vars.from ?? "") });
+  return t("aiNotPriced");
+}
+
+function aiSettingsHtml(): string {
+  const c = state.ai;
+  const opts = (Object.keys(AI_PROVIDERS) as (keyof typeof AI_PROVIDERS)[]).map((k) => `<option value="${k}" ${c.provider === k ? "selected" : ""}>${AI_PROVIDERS[k].name}</option>`).join("")
+    + `<option value="custom" ${c.provider === "custom" ? "selected" : ""}>${t("aiCustom")}</option>`;
+  const keyUrl = c.provider === "custom" ? "" : AI_PROVIDERS[c.provider].keyUrl;
+  return `<details id="ai-settings" ${state.aiOpen || !c.key ? "open" : ""}><summary><span>${t("aiSettings")}</span><span class="muted small">${c.key ? esc(c.provider === "custom" ? c.model : AI_PROVIDERS[c.provider].name) : t("aiNoKey")}</span></summary>
+    <div class="form">
+      <label class="field"><span>${t("aiProvider")}</span><select id="ai-provider">${opts}</select></label>
+      <label class="field"><span>${t("aiModel")}</span><input type="text" id="ai-model" value="${esc(c.model)}" autocomplete="off" spellcheck="false"></label>
+      ${c.provider === "custom" ? `<label class="field wide"><span>${t("aiBaseUrl")}</span><input type="url" id="ai-base" value="${esc(c.baseUrl)}" placeholder="https://…/v1"></label>` : ""}
+      <label class="field wide"><span>${t("aiKey")}</span><input type="password" id="ai-key" value="${esc(c.key)}" autocomplete="off" placeholder="${c.provider === "xai" ? "xai-…" : c.provider === "groq" ? "gsk_…" : ""}"></label>
+    </div>
+    <p class="muted small">${t("aiKeyNote")}</p>
+    <div class="form-actions wrap"><button class="primary slim" id="ai-save">${t("save")}</button>${keyUrl ? `<button class="link" data-url="${esc(keyUrl)}">${t("aiGetKey")}</button>` : ""}</div></details>`;
+}
+
+function aiCard(): string {
+  const c = state.ai;
+  const run = aiRunOf();
+  const list = run ? `<p class="small"><b>${esc(run.note || t("aiSuggested"))}</b></p>
+    <ul class="ai-list">${run.suggestions.map((sg) => `<li><div class="row-head"><b>${esc(place(sg.code))} <small class="muted">${sg.code}</small></b><span class="ai-out">${esc(aiOutcome(sg.code))}</span></div><p class="muted small">${esc(sg.why)}</p></li>`).join("")}</ul>
+    ${run.suggestions.length ? "" : `<p class="muted small">${t("aiNone")}</p>`}
+    <p class="muted small">${esc(run.model)} · ${fmtTime(run.time)}</p>` : `<p class="muted small">${t("aiIntro")}</p>`;
+  return `<section class="card ai-card" id="sec-ai">
+    <div class="row-head"><h2>${t("aiTitle")}</h2>${codeList(M().aiHubs ?? "").length ? `<button class="link" id="ai-clear">${t("aiClear")}</button>` : ""}</div>
+    ${list}
+    ${state.aiError ? `<p class="error">${esc(state.aiError)}</p>` : ""}
+    ${c.key ? "" : `<p class="muted small">${t("aiKeyWhere")}</p>`}
+    <button class="primary" id="ai-go" ${state.aiBusy || state.busy || !c.key ? "disabled" : ""}>${state.aiBusy ? t("aiAsking") : run ? t("aiAgain") : t("aiGo")}</button>
+  </section>`;
+}
+
+/** "Plan with AI": a request in the user's own words becomes a trip form to check and save. */
+function assistantCard(): string {
+  const n = state.askNote;
+  return `<section class="card ask-card" id="sec-ask">
+    <h2>${t("askTitle")}</h2>
+    <textarea id="ask-text" rows="3" dir="auto" placeholder="${esc(t("askHint"))}">${esc(state.askText)}</textarea>
+    ${state.askError ? `<p class="error">${esc(state.askError)}</p>` : ""}
+    ${n ? `<div class="ask-note"><p><b>${esc(t("askDone"))}</b></p>${n.summary ? `<p dir="auto">${esc(n.summary)}</p>` : ""}${n.questions.length ? `<p class="small muted">${t("askCheck")}</p><ul>${n.questions.map((q) => `<li dir="auto">${esc(q)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+    <button class="primary" id="ask-go" ${state.askBusy || !state.ai.key ? "disabled" : ""}>${state.askBusy ? t("askBusy") : t("askGo")}</button>
+    ${aiSettingsHtml()}
+  </section>`;
+}
+
+async function runAssistant() {
+  const text = state.askText.trim();
+  if (!text) return;
+  state.askBusy = true;
+  state.askError = "";
+  state.askNote = null;
+  render();
+  try {
+    const d = await draftTrip(nativeHttp, state.ai, text);
+    const tr = newTrip(d.kind);
+    tr.name = d.name;
+    tr.simple = d.simple;
+    tr.multi = d.multi;
+    tr.rules = { ...tr.rules, directOnly: d.directOnly, maxStops: d.directOnly ? 0 : Math.max(1, tr.rules.maxStops) };
+    state.trips.push(tr);
+    state.activeId = tr.id;
+    state.settingsOpen = true;
+    state.settingsError = d.problem;
+    state.draftKind = null;
+    state.draftMulti = null;
+    state.log = [];
+    state.askNote = { summary: d.summary, questions: d.questions };
+    state.askText = "";
+    persist();
+  } catch (e) {
+    const k = e instanceof AiError ? e.kind : "http";
+    state.askError = t(("aiErr_" + k) as "aiErr_http", { detail: e instanceof Error ? e.message.slice(0, 120) : String(e) });
+    if (k === "badKey" || k === "noKey") state.aiOpen = true;
+  } finally {
+    state.askBusy = false;
+    render();
+    if (state.askNote) document.getElementById("settings")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+function readAiSettings() {
+  const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? "";
+  const provider = (v("ai-provider") || state.ai.provider) as AiProvider;
+  const changed = provider !== state.ai.provider;
+  state.ai = {
+    provider,
+    key: v("ai-key").trim(),
+    model: changed && provider !== "custom" ? AI_PROVIDERS[provider].model : v("ai-model").trim() || state.ai.model,
+    baseUrl: v("ai-base").trim() || state.ai.baseUrl,
+  };
+  store.set("ai", state.ai);
+}
+
+async function runAi() {
+  const tr = trip();
+  state.aiBusy = true;
+  state.aiError = "";
+  render();
+  try {
+    const run = await suggestHubs(nativeHttp, state.ai, tr.multi, tr.rules, tr.multiSaved ?? null);
+    (tr.x as TripExtras & { ai?: AiRun | null }).ai = run;
+    if (run.suggestions.length) {
+      tr.multi = { ...tr.multi, aiHubs: [...new Set([...codeList(tr.multi.aiHubs ?? ""), ...run.suggestions.map((sg) => sg.code)])].join(",") };
+    }
+    persist();
+    state.aiBusy = false;
+    if (run.suggestions.length) {
+      flash(t("aiPricing", { n: String(run.suggestions.length) }));
+      await runSearch();
+    } else render();
+  } catch (e) {
+    const k = e instanceof AiError ? e.kind : "http";
+    state.aiError = t(("aiErr_" + k) as "aiErr_http", { detail: e instanceof Error ? e.message.slice(0, 120) : String(e) });
+    if (k === "badKey" || k === "noKey") state.aiOpen = true;
+    state.aiBusy = false;
+    render();
+  }
+}
+
 function rejectedCard(): string {
   const rej = trip().multiSaved?.rejected ?? [];
   if (!rej.length) return "";
@@ -884,13 +1044,38 @@ function shareSummary(): string {
   return lines.join("\n");
 }
 
+/** Progress while searching: how much is done, what was checked last, and the time so far. */
+/** A meeting city's English name in the app's language. */
+function cityOfName(en: string): string {
+  const a = AIRPORTS.find((x) => x.city.en === en);
+  return a ? a.city[getLang()] : en;
+}
+
+function progressHtml(compact = false): string {
+  const p = state.prog;
+  if (!state.busy || !p) return "";
+  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+  const group = trip().kind === "group";
+  const what = p.total ? t(group ? "progCities" : "progDirs", { done: String(p.done), total: String(p.total) }) : t("searching");
+  const last = p.last ? (group ? p.last : t(p.last === "out" ? "outbound" : "inbound")) : "";
+  return `<div class="prog ${compact ? "float" : ""}" ${compact ? `data-go="sec-search"` : ""} role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+    <div class="prog-top"><b>${what}</b><span class="prog-time" data-start="${p.start}">${Math.round((Date.now() - p.start) / 1000)}s</span></div>
+    <div class="prog-bar ${p.total && p.done < p.total ? "" : "indet"}"><i style="width:${Math.max(6, pct)}%"></i></div>
+    ${!compact && last ? `<p class="muted small">${t("progLast", { what: esc(last) })}</p>` : ""}
+  </div>`;
+}
+
 function searchPanel(): string {
+  const log = state.log;
+  const lastLine = state.summary;
+  const notes = log.filter((l) => /🔔|refused|failed|נכשל|סירב/.test(l));
   return `<div class="sources">${t("sources")}:
       <label><input type="checkbox" data-src="google" ${state.sources.google ? "checked" : ""}> Google Flights</label>
       <label><input type="checkbox" data-src="wizz" ${state.sources.wizz ? "checked" : ""}> Wizz Air</label>
       <label><input type="checkbox" data-src="ryanair" ${state.sources.ryanair ? "checked" : ""}> Ryanair</label></div>
     <button class="primary" id="go" ${state.busy ? "disabled" : ""}>${state.busy ? t("searching") : t("searchNow")}</button>
-    <ul class="log">${state.log.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
+    ${state.busy ? progressHtml() : lastLine ? `<p class="search-done">${esc(lastLine)}</p>${notes.length ? `<ul class="log">${notes.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}` : ""}
+    ${log.length ? `<details class="log-details"><summary>${t("searchDetails")}</summary><ul class="log">${log.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>` : ""}`;
 }
 
 // ---------------------------------------------------------------- events
@@ -1060,6 +1245,40 @@ function bind() {
     if (rDirect.checked) rStops.value = "0";
     else if (rStops.value === "0") rStops.value = "1";
   };
+  const aiSave = document.getElementById("ai-save");
+  if (aiSave) aiSave.onclick = () => {
+    readAiSettings();
+    state.aiError = "";
+    state.aiOpen = false;
+    flash(t("aiSaved"));
+    render();
+  };
+  const aiProv = document.getElementById("ai-provider") as HTMLSelectElement | null;
+  if (aiProv) aiProv.onchange = () => {
+    readAiSettings();
+    render();
+    (document.getElementById("ai-settings") as HTMLDetailsElement | null)?.setAttribute("open", "");
+  };
+  const askText = document.getElementById("ask-text") as HTMLTextAreaElement | null;
+  if (askText) askText.oninput = () => {
+    state.askText = askText.value;
+    const btn = document.getElementById("ask-go") as HTMLButtonElement | null;
+    if (btn) btn.disabled = state.askBusy || !state.ai.key || !askText.value.trim();
+  };
+  const askGo = document.getElementById("ask-go");
+  if (askGo) askGo.onclick = () => void runAssistant();
+  const aiDet = document.getElementById("ai-settings") as HTMLDetailsElement | null;
+  if (aiDet) aiDet.ontoggle = () => (state.aiOpen = aiDet.open);
+  const aiGo = document.getElementById("ai-go");
+  if (aiGo) aiGo.onclick = () => void runAi();
+  const aiClear = document.getElementById("ai-clear");
+  if (aiClear) aiClear.onclick = () => {
+    const tr = trip();
+    tr.multi = { ...tr.multi, aiHubs: "" };
+    (tr.x as TripExtras & { ai?: AiRun | null }).ai = null;
+    persist();
+    render();
+  };
   document.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.go!;
     if (id === "settings") (document.getElementById("settings") as HTMLDetailsElement | null)?.setAttribute("open", "");
@@ -1168,6 +1387,8 @@ async function runSearch() {
   }
   state.busy = true;
   state.log = [];
+  state.prog = { done: 0, total: 0, last: "", start: Date.now() };
+  state.summary = "";
   render();
   const say = (m: string) => {
     state.log.push(m);
@@ -1179,14 +1400,20 @@ async function runSearch() {
       blocked: (src, reason) => say(t("blocked", { src, reason })),
       failed: (src, reason) => say(t("failed", { src, err: reason })),
       rechecked: (key, before, after, ok) => say(t(ok ? "recheckOk" : "recheckBad", { what: key.split("|").slice(1, 4).join(" "), before: usd(before), after: usd(after) })),
-      progress: (hub) => say(t("searchCity", { city: place(hub) === hub ? hub : place(hub) })),
+      progress: (hub) => { state.log.push(t("searchCity", { city: place(hub) === hub ? hub : place(hub) })); },
+      step: (done, total, label) => {
+        state.prog = { ...(state.prog ?? { start: Date.now(), last: "" }), done, total, last: label ? (trip().kind === "group" ? cityOfName(label) : label) : state.prog?.last ?? "" };
+        render();
+      },
     });
     if (tr.kind === "simple") {
       const n = (r.simpleSaved?.outbound.length ?? 0) + (r.simpleSaved?.inbound.length ?? 0);
-      say(r.best != null ? t("doneSimple", { n }) : t("noneSimple"));
+      state.summary = r.best != null ? t("doneSimple", { n }) : t("noneSimple");
+      say(state.summary);
     } else {
       const ok = r.multiSaved?.plans.filter((p) => p.complete).length ?? 0;
-      say(ok ? t("done", { n: ok }) : t("noneFound"));
+      state.summary = ok ? t("done", { n: ok }) : t("noneFound");
+      say(state.summary);
       if (r.multiSaved?.rejected.length) say(t("rejectedN", { n: r.multiSaved.rejected.length }));
     }
     if (r.dropped.includes("Google")) say(t("googleTip"));
@@ -1196,6 +1423,7 @@ async function runSearch() {
     persist();
   } finally {
     state.busy = false;
+    state.prog = null;
     render();
   }
 }
@@ -1379,13 +1607,26 @@ function bindPanels() {
   };
 }
 
+setInterval(() => {
+  document.querySelectorAll<HTMLElement>(".prog-time").forEach((el) => (el.textContent = `${Math.round((Date.now() - Number(el.dataset.start)) / 1000)}s`));
+}, 1000);
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+/** Shows a short message. Hiding it doesn't re-render the page, so text being typed isn't lost. */
 function flash(msg: string) {
-  state.toast = msg;
   render();
-  setTimeout(() => {
-    state.toast = "";
-    render();
-  }, 2500);
+  let el = document.getElementById("toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.className = "toast";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el && (el.hidden = true), 2500);
 }
 
 async function loadRates() {

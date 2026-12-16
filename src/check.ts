@@ -3,7 +3,7 @@ import type { Http } from "./http";
 import type { Offer } from "./types";
 import { createSearcher, type Rules, type SearchEvents, type Sources } from "./search";
 import { bestCombos, codeList, simpleLegs, type SimpleSaved, type SimpleTrip } from "./simple";
-import { planMulti, type MultiTrip, type Plan, type Rejection } from "./groups";
+import { hubsFor, planMulti, type MultiTrip, type Plan, type Rejection } from "./groups";
 import { snapshotOf, type Snapshot } from "./alerts";
 import { placeName } from "./trip";
 
@@ -31,7 +31,7 @@ const arrowOf = (lang: "he" | "en") => (lang === "he" ? " ← " : " → ");
 const places = (list: string, lang: "he" | "en") => [...new Set(codeList(list).map((c) => placeName(c, lang)))].join("/");
 
 export async function checkTrip(
-  http: Http, t: CheckInput, lang: "he" | "en", sources: Sources, ev: SearchEvents & { progress?(msg: string): void },
+  http: Http, t: CheckInput, lang: "he" | "en", sources: Sources, ev: SearchEvents & { progress?(msg: string): void; step?(done: number, total: number, label: string): void },
 ): Promise<CheckResult> {
   const searcher = createSearcher(http, lang, sources, ev, { rules: t.rules, previous: t.lastPrices });
   const time = new Date().toISOString();
@@ -45,9 +45,13 @@ export async function checkTrip(
   let dest: string[];
   if (t.kind === "simple") {
     const L = simpleLegs(t.simple);
+    const total = L.back ? 2 : 1;
+    let n = 0;
+    const tick = <T,>(p: Promise<T>, label: string) => p.finally(() => ev.step?.(++n, total, label));
+    ev.step?.(0, total, "");
     const [outbound, inbound] = await Promise.all([
-      searcher.legs(L.out.from, L.out.to, L.out.dates, L.out.pax),
-      L.back ? searcher.legs(L.back.from, L.back.to, L.back.dates, L.back.pax) : Promise.resolve([] as Offer[]),
+      tick(searcher.legs(L.out.from, L.out.to, L.out.dates, L.out.pax), "out"),
+      L.back ? tick(searcher.legs(L.back.from, L.back.to, L.back.dates, L.back.pax), "back") : Promise.resolve([] as Offer[]),
     ]);
     simpleSaved = { time, outbound, inbound };
     all.push(...outbound, ...inbound);
@@ -61,7 +65,8 @@ export async function checkTrip(
     for (const [k, o] of Object.entries(snapLegs)) if (o) legs[k] = Math.round(o.totalUsd);
     dest = codeList(t.simple.to);
   } else {
-    const res = await planMulti(t.multi, searcher.legs, (h) => ev.progress?.(h.en));
+    ev.step?.(0, hubsFor(t.multi).length, "");
+    const res = await planMulti(t.multi, searcher.legs, (h) => ev.progress?.(h.en), (h, done, total) => ev.step?.(done, total, h.en));
     multiSaved = { time, ...res };
     const complete = res.plans.filter((p) => p.complete);
     for (const p of complete) byCity[lang === "he" ? p.hub.he : p.hub.en] = Math.round(p.total);
