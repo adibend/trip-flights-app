@@ -1,12 +1,6 @@
 import { airport } from "./airports";
-import type { LegId, RecordedAlternative, Stopover } from "./types";
+import type { RecordedAlternative } from "./types";
 
-export interface LegSpec {
-  from: string[] | "stopover";
-  to: string[] | "stopover";
-  dates: string[];
-  pax: number;
-}
 
 /**
  * Everything the user picks in the settings screen. The trip shape is fixed
@@ -58,30 +52,6 @@ export const DEFAULT_SETTINGS: TripSettings = {
 
 export const placeName = (code: string, lang: "he" | "en") => airport(code)?.city[lang] ?? code.toUpperCase();
 
-/** Meeting-city candidates offered as checkboxes (grouped airports per city). */
-export const BUILTIN_STOPOVERS: Stopover[] = [
-  { he: "בוקרשט", en: "Bucharest", airports: ["OTP"] },
-  { he: "מילאנו", en: "Milan", airports: ["MXP", "BGY"] },
-  { he: "רומא", en: "Rome", airports: ["FCO", "CIA"] },
-  { he: "בודפשט", en: "Budapest", airports: ["BUD"] },
-  { he: "וינה", en: "Vienna", airports: ["VIE"] },
-  { he: "אתונה", en: "Athens", airports: ["ATH"] },
-  { he: "לרנקה", en: "Larnaca", airports: ["LCA"] },
-];
-export const stopoverId = (s: Stopover) => s.airports[0];
-
-export const codes = (list: string) =>
-  list.split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{3}$/.test(c));
-
-export function enabledStopovers(s: TripSettings): Stopover[] {
-  const built = BUILTIN_STOPOVERS.filter((x) => s.stopovers.includes(stopoverId(x)));
-  const taken = new Set(built.flatMap((b) => b.airports));
-  const extra = codes(s.extraStopovers)
-    .filter((c) => !taken.has(c))
-    .map((c) => ({ he: placeName(c, "he"), en: placeName(c, "en"), airports: [c] }));
-  return [...built, ...extra];
-}
-
 export const TRIP = { baselineUsd: 2059, stopPenaltyUsd: 40, maxRangeDays: 10 };
 
 export function dateRange(from: string, to: string, max = TRIP.maxRangeDays): string[] {
@@ -98,37 +68,6 @@ export function dateRange(from: string, to: string, max = TRIP.maxRangeDays): st
 export const addDays = (iso: string, n: number) =>
   new Date(Date.parse(iso + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 
-/** Turns the chosen places and dates into the five legs that get searched. */
-export function legsFor(s: TripSettings): Record<LegId, LegSpec> {
-  const hub = codes(s.hub);
-  const home = s.home.toUpperCase();
-  const dest = s.dest.toUpperCase();
-  const meet = dateRange(s.meetFrom, s.meetTo);
-  const destLast = s.destBy.slice(0, 10);
-  const destDates = dateRange(addDays(s.meetFrom, s.meetDaysMin), destLast).filter((d) => d <= destLast);
-  const all = s.hubPax + s.homePax;
-  return {
-    coupleOut: { from: [home], to: hub, dates: [s.hubOutDate], pax: s.hubPax },
-    coupleToStop: { from: hub, to: "stopover", dates: meet, pax: s.hubPax },
-    familyToStop: { from: [home], to: "stopover", dates: meet, pax: s.homePax },
-    stopToClj: { from: "stopover", to: [dest], dates: destDates, pax: all },
-    return: { from: [dest], to: [home], dates: [s.returnDate], pax: all },
-  };
-}
-
-/** Returns an i18n error key when the trip isn't possible, else null. */
-export function validate(s: TripSettings): string | null {
-  if (!/^[A-Za-z]{3}$/.test(s.home) || !/^[A-Za-z]{3}$/.test(s.dest) || !codes(s.hub).length) return "errPlaces";
-  if (!s.hubOutDate || !s.meetFrom || !s.meetTo || !s.destBy || !s.returnDate) return "errMissing";
-  if (s.meetTo < s.meetFrom) return "errMeetOrder";
-  if (s.meetFrom <= s.hubOutDate) return "errAfterLondon";
-  if (s.destBy.slice(0, 10) <= s.meetFrom) return "errCljOrder";
-  if (s.returnDate <= s.destBy.slice(0, 10)) return "errReturnOrder";
-  if (s.hubPax < 1 || s.homePax < 0) return "errPax";
-  if (!enabledStopovers(s).length) return "errNoCity";
-  return null;
-}
-
 /** Totals found by the price watcher on 13.12.2026 for the default trip (5 travellers, separate tickets). */
 export const RECORDED: RecordedAlternative[] = [
   {
@@ -140,8 +79,3 @@ export const RECORDED: RecordedAlternative[] = [
   { he: "רומא", en: "Rome", totalUsd: 2394, date: "2026-12-13" },
 ];
 
-/** The recorded totals only describe the default trip. */
-export function recordedFor(s: TripSettings): RecordedAlternative[] {
-  const keys: (keyof TripSettings)[] = ["home", "hub", "dest", "hubOutDate", "returnDate", "hubPax", "homePax"];
-  return keys.every((k) => String(s[k]) === String(DEFAULT_SETTINGS[k])) ? RECORDED : [];
-}

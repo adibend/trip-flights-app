@@ -1,5 +1,3 @@
-export type LegId = "coupleOut" | "coupleToStop" | "familyToStop" | "stopToClj" | "return";
-export const LEG_ORDER: LegId[] = ["coupleOut", "coupleToStop", "familyToStop", "stopToClj", "return"];
 
 export type Source = "google" | "wizz" | "ryanair";
 
@@ -37,13 +35,6 @@ export interface Stopover {
   airports: string[];
 }
 
-export interface Itinerary {
-  stopover: Stopover;
-  total: number;
-  score: number;
-  complete: boolean;
-  legs: Record<LegId, Offer | null>;
-}
 
 /** Totals recorded before the app existed (no per-leg breakdown). */
 export interface RecordedAlternative {

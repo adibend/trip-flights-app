@@ -1,24 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, enabledStopovers, legsFor, placeName, recordedFor, validate } from "../src/trip";
+import { placeName } from "../src/trip";
+import { defaultMulti, hubsFor, newGroup, validateMulti } from "../src/groups";
 import { isNewer } from "../src/update";
 import { hotelLinks, daysUntil } from "../src/extras";
 
 describe("generic trips", () => {
-  it("uses the user's own places and year", () => {
-    const s = { ...DEFAULT_SETTINGS, home: "TLV", hub: "CDG, ORY", dest: "BUD", hubOutDate: "2029-05-01", meetFrom: "2029-05-04",
-      meetTo: "2029-05-05", destBy: "2029-05-07T12:00", returnDate: "2029-05-12", stopovers: [], extraStopovers: "VIE prg" };
-    expect(validate(s)).toBeNull();
-    const L = legsFor(s);
-    expect(L.coupleOut).toMatchObject({ from: ["TLV"], to: ["CDG", "ORY"], dates: ["2029-05-01"] });
-    expect(L.stopToClj.to).toEqual(["BUD"]);
-    expect(enabledStopovers(s).map((x) => x.en)).toEqual(["Vienna", "Prague"]);
-    expect(recordedFor(s)).toEqual([]);
-  });
-  it("shows recorded totals only for the default trip", () => {
-    expect(recordedFor(DEFAULT_SETTINGS).length).toBe(4);
-  });
-  it("rejects bad airport codes", () => {
-    expect(validate({ ...DEFAULT_SETTINGS, dest: "CLUJ" })).toBe("errPlaces");
+  it("uses the user's own places, groups and year", () => {
+    const m = { ...defaultMulti(), dest: "BUD", meetFrom: "2029-05-04", meetTo: "2029-05-05", destBy: "2029-05-07T12:00",
+      returnFrom: "2029-05-12", returnTo: "2029-05-13", hubs: [], extraHubs: "VIE,PRG",
+      groups: [newGroup(1, { home: "TLV", via: "CDG,ORY", viaDate: "2029-05-01" }), newGroup(2, { home: "ETM", adults: 1, childAges: [9] })] };
+    expect(validateMulti(m)).toBeNull();
+    expect(hubsFor(m).map((x) => x.en)).toEqual(["Vienna", "Prague"]);
+    expect(validateMulti({ ...m, dest: "" })).toBe("errPlaces");
+    expect(validateMulti({ ...m, returnFrom: "2029-05-06" })).toBe("errReturnOrder");
   });
   it("names places in both languages", () => {
     expect(placeName("CLJ", "he")).toBe("קלוז'");

@@ -175,3 +175,17 @@ table.alt tr.total td { border-top: 2px solid var(--border); }
 .spark path { fill: none; stroke: var(--series-1); stroke-width: 1.5; }
 .spark circle { fill: var(--series-1); }
 label.link.file { cursor: pointer; }
+
+.group-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 12px; }
+.map { width: 100%; height: auto; border-radius: 8px; }
+.map .sea { fill: var(--surface-0); }
+.map .land { fill: var(--border); stroke: var(--surface-1); stroke-width: 0.5; }
+.map .route { fill: none; stroke-width: 2; stroke-linecap: round; opacity: 0.9; }
+.map .route.s1 { stroke: var(--series-1); } .map .route.s2 { stroke: var(--series-2); } .map .route.s3 { stroke: var(--series-3); }
+.map .route.s4 { stroke: var(--series-4); } .map .route.s5 { stroke: var(--series-5); }
+.map .route.dashed { stroke-dasharray: 4 4; }
+.map .mdot { fill: var(--text-primary); stroke: var(--surface-1); stroke-width: 2; }
+.map .mlabel { font-size: 10px; fill: var(--text-primary); paint-order: stroke; stroke: var(--surface-0); stroke-width: 3px; }
+.dash { display: inline-block; width: 14px; border-top: 2px dashed var(--text-secondary); }
+.rej { padding-inline-start: 18px; font-size: 13px; }
+.rej li { margin: 4px 0; }

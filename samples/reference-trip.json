@@ -3,26 +3,60 @@
  "trip": {
   "kind": "group",
   "name": "Reference trip: London concert + UNTOLD",
-  "group": {
-   "tripName": "London & UNTOLD",
-   "home": "TLV",
-   "hub": "LTN,LGW,STN,LHR",
+  "multi": {
+   "groups": [
+    {
+     "id": "couple",
+     "name": "Couple",
+     "adults": 2,
+     "childAges": [],
+     "home": "TLV",
+     "via": "LTN,LGW,STN,LHR",
+     "viaDate": "2027-07-29",
+     "viaEvent": "J.Lo",
+     "viaEventDate": "2027-07-31"
+    },
+    {
+     "id": "family",
+     "name": "Family",
+     "adults": 2,
+     "childAges": [
+      17
+     ],
+     "home": "TLV",
+     "via": "",
+     "viaDate": "",
+     "viaEvent": "",
+     "viaEventDate": ""
+    }
+   ],
    "dest": "CLJ",
-   "hubOutDate": "2027-07-29",
    "meetFrom": "2027-08-01",
    "meetTo": "2027-08-04",
-   "destBy": "2027-08-05T10:00",
-   "returnDate": "2027-08-09",
-   "hubPax": 2,
-   "homePax": 3,
    "meetDaysMin": 1,
    "meetDaysMax": 2,
-   "stopovers": ["OTP", "MXP", "FCO", "BUD", "VIE", "ATH", "LCA"],
-   "extraStopovers": "",
-   "hubEventName": "J.Lo",
-   "hubEventDate": "2027-07-31",
-   "destEventName": "UNTOLD"
+   "destBy": "2027-08-05T10:00",
+   "returnFrom": "2027-08-09",
+   "returnTo": "2027-08-09",
+   "hubs": [
+    "OTP",
+    "MXP",
+    "FCO",
+    "BUD",
+    "VIE",
+    "ATH",
+    "LCA"
+   ],
+   "extraHubs": "",
+   "autoHubs": false,
+   "hubDirect": false,
+   "destEvent": "UNTOLD"
   },
-  "rules": { "directOnly": false, "maxStops": 1, "earliest": "05:00", "latest": "23:59" }
+  "rules": {
+   "directOnly": false,
+   "maxStops": 1,
+   "earliest": "05:00",
+   "latest": "23:59"
+  }
  }
 }

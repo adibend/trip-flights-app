@@ -145,9 +145,41 @@ for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 160 150 160 600 200; done
 sleep 1
 adb exec-out screencap -p > "$OUT/screen-results.png"
 
+# The reference trip (two groups, child of 17, meeting city, UNTOLD) from the sample file, searched for real.
+for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 160 150 160 600 150; done
+tap_visible "Trip setup" 150 500 || fail "Trip setup not reachable"
+sleep 1
+tap_visible "Sample trip" || fail "Sample trip button not reachable"
+wait_for_text "Reference trip" ui-sample.xml || fail "sample trip not loaded"
+tap_visible "Search prices now" || fail "search button not reachable (group trip)"
+start=$(date +%s); found=""
+while [ $(( $(date +%s) - start )) -lt 600 ]; do
+  sleep 15
+  dump ui-gsearch.xml
+  if grep -q "Search finished\\|No complete itinerary" "$OUT/ui-gsearch.xml"; then found=1; break; fi
+done
+gelapsed=$(( $(date +%s) - start ))
+python3 - "$OUT/ui-gsearch.xml" > "$OUT/search-log-group.txt" <<'PY'
+import sys, xml.etree.ElementTree as ET
+seen = []
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    t = (n.get("text") or "").strip()
+    if t and t not in seen:
+        seen.append(t)
+print("\n".join(seen))
+PY
+echo "group search took ${gelapsed}s" >> "$OUT/search-log-group.txt"
+grep -E "Search finished|No complete|rejected|Meet in|refused" "$OUT/search-log-group.txt" | head -20
+echo "group search took ${gelapsed}s"
+[ -n "$found" ] || fail "group search did not finish in 10 minutes"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input swipe 160 150 160 600 150; done
+sleep 1
+adb exec-out screencap -p > "$OUT/screen-group.png"
+
 adb logcat -d > "$OUT/logcat.txt"
-if grep -q -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG" "$OUT/logcat.txt"; then
-  grep -E -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
+# Only this app's crashes count (other emulator apps sometimes crash on their own).
+if grep -q "AndroidRuntime: Process: $PKG" "$OUT/logcat.txt"; then
+  grep -B2 -A30 "AndroidRuntime: Process: $PKG" "$OUT/logcat.txt" | head -60
   fail "native crash"
 fi
 if grep -E "Capacitor/Console.*(Uncaught|TypeError|ReferenceError|SyntaxError)" "$OUT/logcat.txt"; then fail "JavaScript error"; fi
