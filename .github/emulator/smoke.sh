@@ -51,6 +51,53 @@ adb shell am force-stop "$PKG"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 wait_for_text "המסלול הזול ביותר" ui-he-relaunch.xml || fail "language choice not kept after restart"
 
+# Back to English and run a real search from the emulator's own network.
+tap_text "EN" ui-he-relaunch.xml
+wait_for_text "Search prices now" ui-en2.xml || true
+for i in $(seq 1 25); do
+  dump ui-scroll.xml
+  pos=$(python3 - "$OUT/ui-scroll.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+h = max(int(re.findall(r"\d+", n.get("bounds"))[3]) for n in root.iter("node"))
+for n in root.iter("node"):
+    if n.get("text") == "Search prices now":
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        if 0 < y1 and y2 < h - 20 and y2 > y1:
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)
+  [ -n "$pos" ] && break
+  adb shell input swipe 160 500 160 150 300
+  sleep 1
+done
+[ -n "$pos" ] || fail "search button not reachable"
+adb shell input tap $pos
+start=$(date +%s)
+found=""
+while [ $(( $(date +%s) - start )) -lt 420 ]; do
+  sleep 10
+  dump ui-search.xml
+  if grep -q "Search finished\|No complete itinerary" "$OUT/ui-search.xml"; then found=1; break; fi
+done
+elapsed=$(( $(date +%s) - start ))
+python3 - "$OUT/ui-search.xml" > "$OUT/search-log.txt" <<'PY'
+import sys, xml.etree.ElementTree as ET
+seen = []
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    t = (n.get("text") or "").strip()
+    if t and t not in seen:
+        seen.append(t)
+print("\n".join(seen))
+PY
+echo "search took ${elapsed}s" >> "$OUT/search-log.txt"
+cat "$OUT/search-log.txt" | tail -40
+[ -n "$found" ] || fail "search did not finish in 7 minutes"
+for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 160 150 160 600 200; done
+sleep 1
+adb exec-out screencap -p > "$OUT/screen-results.png"
+
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG" "$OUT/logcat.txt"; then fail "native crash"; fi
 if grep -E "Capacitor/Console.*(Uncaught|TypeError|ReferenceError|SyntaxError)" "$OUT/logcat.txt"; then fail "JavaScript error"; fi

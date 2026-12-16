@@ -70,13 +70,14 @@ export class WizzClient {
     return this.base;
   }
 
-  async search(from: string, to: string, date: string, pax: number): Promise<Offer[]> {
+  /** One call covers a whole date range: Wizz returns the cheapest fare per day. */
+  async search(from: string, to: string, date: string, pax: number, dateTo = date): Promise<Offer[]> {
     const base = await this.session();
     const token = await this.http.cookie(API, "RequestVerificationToken");
     const headers: Record<string, string> = { Origin: "https://www.wizzair.com", Referer: HOME };
     if (token) headers["X-RequestVerificationToken"] = token;
     const body = {
-      flightList: [{ departureStation: from, arrivalStation: to, from: date, to: date }],
+      flightList: [{ departureStation: from, arrivalStation: to, from: date, to: dateTo }],
       priceType: "regular",
       adultCount: pax,
       childCount: 0,

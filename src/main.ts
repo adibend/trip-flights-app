@@ -509,41 +509,77 @@ async function runSearch() {
   const lang = getLang();
   const wizz = new WizzClient(nativeHttp, lang);
   const off = new Set<string>();
-  const cache = new Map<string, Offer[]>();
+  const cache = new Map<string, Promise<Offer[]>>();
   const say = (m: string) => {
     state.log.push(m);
     render();
   };
 
-  const one = async (from: string, to: string, date: string, pax: number): Promise<Offer[]> => {
-    const k = `${from}-${to}-${date}-${pax}`;
-    if (cache.has(k)) return cache.get(k)!;
-    const res: Offer[] = [];
-    const tasks: [string, () => Promise<Offer[]>][] = [];
-    if (state.sources.google && !off.has("Google")) tasks.push(["Google", () => searchGoogle(nativeHttp, from, to, date, pax, lang)]);
-    if (state.sources.wizz && !off.has("Wizz")) tasks.push(["Wizz", () => wizz.search(from, to, date, pax)]);
-    for (const [name, fn] of tasks) {
+  // Runs at most 4 requests at a time so a full search takes about a minute, not ten.
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  const limit = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    if (active >= 4) await new Promise<void>((r) => waiting.push(r));
+    active++;
+    try {
+      return await fn();
+    } finally {
+      active--;
+      waiting.shift()?.();
+    }
+  };
+  const strikes = new Map<string, number>();
+  const guarded = async (name: string, fn: () => Promise<Offer[]>): Promise<Offer[]> => {
+    if (off.has(name)) return [];
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        res.push(...(await fn()));
+        const r = await limit(fn);
+        strikes.set(name, 0);
+        return r;
       } catch (e) {
         if (e instanceof GoogleBlocked || e instanceof WizzBlocked) {
-          off.add(name);
-          say(t("blocked", { src: name }));
-        } else say(t("failed", { src: name, err: (e as Error).message.slice(0, 80) }));
+          // A single refusal is often a hiccup: wait and retry; give up on the source after repeated refusals.
+          const n = (strikes.get(name) ?? 0) + 1;
+          strikes.set(name, n);
+          if (n >= 4 && !off.has(name)) {
+            off.add(name);
+            say(t("blocked", { src: name }));
+            return [];
+          }
+          await new Promise((r) => setTimeout(r, 2500));
+        } else {
+          say(t("failed", { src: name, err: (e as Error).message.slice(0, 80) }));
+          return [];
+        }
       }
-      await new Promise((r) => setTimeout(r, 1200));
     }
-    cache.set(k, res);
-    return res;
+    return [];
+  };
+  const cached = (key: string, fn: () => Promise<Offer[]>) => {
+    if (!cache.has(key)) cache.set(key, fn());
+    return cache.get(key)!;
+  };
+  const route = async (from: string, to: string, dates: string[], pax: number): Promise<Offer[]> => {
+    const jobs: Promise<Offer[]>[] = [];
+    if (state.sources.google)
+      for (const d of dates) jobs.push(cached(`g-${from}-${to}-${d}-${pax}`, () => guarded("Google", () => searchGoogle(nativeHttp, from, to, d, pax, lang))));
+    if (state.sources.wizz) {
+      const sorted = [...dates].sort();
+      jobs.push(
+        cached(`w-${from}-${to}-${sorted[0]}-${sorted[sorted.length - 1]}-${pax}`, () =>
+          guarded("Wizz", () => wizz.search(from, to, sorted[0], pax, sorted[sorted.length - 1]))).then((o) => o.filter((x) => dates.includes(x.depDate))),
+      );
+    }
+    return (await Promise.all(jobs)).flat();
   };
 
   try {
     const its = await buildItineraries(
       state.settings,
       async (froms, tos, dates, pax) => {
-        const all: Offer[] = [];
-        for (const f of froms) for (const to of tos) if (f !== to) for (const d of dates) all.push(...(await one(f, to, d, pax)));
-        return all;
+        const pairs: Promise<Offer[]>[] = [];
+        for (const f of froms) for (const to of tos) if (f !== to) pairs.push(route(f, to, dates, pax));
+        return (await Promise.all(pairs)).flat();
       },
       (s) => say(t("searchCity", { city: cityName(s) })),
     );

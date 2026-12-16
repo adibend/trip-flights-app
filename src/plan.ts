@@ -52,18 +52,24 @@ export async function buildItineraries(
 ): Promise<Itinerary[]> {
   const L = legsFor(s);
   const fixed = (spec: (typeof L)["coupleOut"]) => spec.from as string[];
-  const coupleOut = cheapest(await search(fixed(L.coupleOut), L.coupleOut.to as string[], L.coupleOut.dates, L.coupleOut.pax));
-  const ret = cheapest(await search(fixed(L.return), L.return.to as string[], L.return.dates, L.return.pax));
-  const out: Itinerary[] = [];
-  for (const st of enabledStopovers(s)) {
-    onCity?.(st);
-    const couple = await search(fixed(L.coupleToStop), st.airports, L.coupleToStop.dates, L.coupleToStop.pax);
-    const family = couple.length && s.homePax > 0
-      ? await search(fixed(L.familyToStop), st.airports, L.familyToStop.dates, L.familyToStop.pax) : [];
-    const toClj = couple.length && (family.length || s.homePax === 0)
-      ? await search(st.airports, L.stopToClj.to as string[], L.stopToClj.dates, L.stopToClj.pax) : [];
-    const it = combine(s, st, coupleOut, ret, couple, family, toClj);
-    if (it) out.push(it);
-  }
+  const [outOffers, retOffers] = await Promise.all([
+    search(fixed(L.coupleOut), L.coupleOut.to as string[], L.coupleOut.dates, L.coupleOut.pax),
+    search(fixed(L.return), L.return.to as string[], L.return.dates, L.return.pax),
+  ]);
+  const coupleOut = cheapest(outOffers);
+  const ret = cheapest(retOffers);
+  // Cities are searched side by side; the caller's request limiter keeps the load polite.
+  const results = await Promise.all(
+    enabledStopovers(s).map(async (st) => {
+      onCity?.(st);
+      const couple = await search(fixed(L.coupleToStop), st.airports, L.coupleToStop.dates, L.coupleToStop.pax);
+      const family = couple.length && s.homePax > 0
+        ? await search(fixed(L.familyToStop), st.airports, L.familyToStop.dates, L.familyToStop.pax) : [];
+      const toClj = couple.length && (family.length || s.homePax === 0)
+        ? await search(st.airports, L.stopToClj.to as string[], L.stopToClj.dates, L.stopToClj.pax) : [];
+      return combine(s, st, coupleOut, ret, couple, family, toClj);
+    }),
+  );
+  const out = results.filter((x): x is Itinerary => !!x);
   return out.sort((a, b) => a.score - b.score);
 }
