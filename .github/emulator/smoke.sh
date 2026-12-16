@@ -92,7 +92,7 @@ wait_for_text "הלוך-חזור הזול ביותר" ui-he-relaunch.xml || fail
 # Back to English, set up a simple trip like a new user (Tel Aviv -> Warsaw), and run a real search.
 tap_text "EN" ui-he-relaunch.xml
 wait_for_text "Trip setup" ui-en2.xml || fail "English UI after switching back"
-pos=$(python3 - "$OUT/ui-en2.xml" <<'PY'
+find_to() { python3 - "$OUT/$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 # The destination box is the first text field after the "To" label.
 seen_to = False
@@ -101,13 +101,19 @@ for n in ET.parse(sys.argv[1]).getroot().iter("node"):
         seen_to = True
     elif seen_to and n.get("class") == "android.widget.EditText":
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-        print((x1 + x2) // 2, (y1 + y2) // 2)
+        if y2 > y1 and y1 > 40:  # on screen (off-screen WebView nodes have empty bounds)
+            print((x1 + x2) // 2, (y1 + y2) // 2)
         break
-for n in ET.parse(sys.argv[1]).getroot().iter("node"):
-    if n.get("class") == "android.widget.EditText":
-        print("field:", n.get("text"), n.get("hint"), n.get("bounds"), file=sys.stderr)
 PY
-)
+}
+pos=""
+for i in $(seq 1 15); do
+  dump ui-to.xml
+  pos=$(find_to ui-to.xml)
+  [ -n "$pos" ] && break
+  adb shell input swipe 160 450 160 250 1200   # slow scroll down to the form
+  sleep 1
+done
 [ -n "$pos" ] || fail "destination field not found"
 adb shell input tap $pos
 sleep 1
