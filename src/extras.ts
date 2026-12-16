@@ -1,8 +1,6 @@
-import { LocalNotifications } from "@capacitor/local-notifications";
 import { Share } from "@capacitor/share";
 import { isNative } from "./http";
 import { money } from "./currency";
-import { placeName } from "./trip";
 
 // ---------------------------------------------------------------- price history
 export interface HistoryPoint {
@@ -53,26 +51,6 @@ export function historyChart(points: HistoryPoint[], record: number, label: (iso
   </svg>`;
 }
 
-// ---------------------------------------------------------------- hotels
-export interface HotelQuery {
-  dest: string; // airport code
-  checkin: string;
-  checkout: string;
-  adults: number;
-}
-
-export function hotelLinks(q: HotelQuery, lang: "he" | "en") {
-  const rooms = Math.max(1, Math.ceil(q.adults / 3));
-  const destName = placeName(q.dest, "en");
-  const { checkin, checkout, adults } = q;
-  return {
-    rooms,
-    booking: `https://www.booking.com/searchresults.${lang === "he" ? "he" : "en-gb"}.html?ss=${encodeURIComponent(destName)}&checkin=${checkin}&checkout=${checkout}&group_adults=${adults}&no_rooms=${rooms}&group_children=0&nflt=mealplan%3D1`,
-    expedia: `https://www.expedia.com/Hotel-Search?destination=${encodeURIComponent(destName)}&startDate=${checkin}&endDate=${checkout}&rooms=${rooms}&adults=${adults}`,
-    google: `https://www.google.com/travel/search?q=${encodeURIComponent(`hotels ${destName} ${checkin} ${checkout}`)}&hl=${lang === "he" ? "iw" : "en"}`,
-  };
-}
-
 // ---------------------------------------------------------------- countdown
 export function daysUntil(iso: string, now = new Date()): number {
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
@@ -95,28 +73,4 @@ export async function shareText(title: string, text: string): Promise<"shared" |
   } catch {
     return "failed";
   }
-}
-
-// ---------------------------------------------------------------- daily reminder
-const REMINDER_ID = 7001;
-
-export async function setDailyReminder(on: boolean, time: string, title: string, body: string): Promise<boolean> {
-  if (!isNative()) return false;
-  await LocalNotifications.cancel({ notifications: [{ id: REMINDER_ID }] }).catch(() => undefined);
-  if (!on) return true;
-  const perm = await LocalNotifications.requestPermissions();
-  if (perm.display !== "granted") return false;
-  const [hour, minute] = time.split(":").map(Number);
-  await LocalNotifications.schedule({
-    notifications: [{ id: REMINDER_ID, title, body, schedule: { on: { hour, minute }, repeats: true, allowWhileIdle: true } }],
-  });
-  return true;
-}
-
-/** Tapping the reminder opens the app and starts a search. */
-export function onReminderTap(fn: () => void) {
-  if (!isNative()) return;
-  void LocalNotifications.addListener("localNotificationActionPerformed", (a) => {
-    if (a.notification.id === REMINDER_ID) fn();
-  });
 }

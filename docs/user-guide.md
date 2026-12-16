@@ -28,6 +28,18 @@ Tap **Search prices now** (in the Android app). The app asks Google Flights, Wiz
 - **Alternatives** (meeting-city trips): one bar per meeting city, split by leg, with the record low as a dashed line. Under **Details and booking links** each alternative has a table: leg, date and time, airline, travellers, price per person, total, source (and the same flight on other sources), a **Book** button, and links to compare that leg on Google, Kayak, Skyscanner, Momondo, Kiwi, Wizz and Ryanair.
 - **Price tracking**: every search is saved. You see a small trend per alternative and per leg, with ▼/▲ and the change since the previous check.
 
+## Hotels per stop
+For every stop (a group's first city, the meeting city, the destination) the app shows the dates, people (children's ages are passed to Booking) and rooms, and opens searches on Booking, Expedia, Hotels.com, Kayak and Google Hotels, filtered to hotels only, your minimum review score and breakfast. Hotel sites block automated checks, so add a hotel and type in what each site shows (breakfast and room-only, in $, € or ₪). A hotel is **✓ verified** only when two sites other than Trip.com show it available at similar prices; **⚠ single source** until then; **👻 ghost** when one site is far cheaper than the others or the only one listing it. Pick the hotel you want per stop for the trip cost.
+
+## Trip cost
+Flights (the cheapest found) + the hotels you picked + extras (bags per person per flight, city tax per person per night, event tickets, other). Add a previous trip (amounts in its own currency and the date you paid) to compare; it's converted to dollars at that day's rate.
+
+## Tracking and alerts
+- **Target price and book-by date**: a rule of thumb; low-cost peak-season fares usually rise, so aim for the record low and book about 60 days before a July–August trip (45 otherwise).
+- **Background checks** (Android): tick the box and choose the times (default 06:47, 13:47, 19:47, 23:47). Android runs background work at most every 15 minutes, so a check runs close to each time, even when the app is closed. Every check ends with a notification, even when nothing changed; results appear in the app next time you open it.
+- **Alert thresholds**: a leg down 7% or $30, an alternative down $50, a hotel down 10%, a low-cost fare down 15% at once (a likely sale), and new flights into the destination. You can change each one.
+- **Run a background check now** tests it on the spot.
+
 ## Money
 Prices are in US dollars. Use the currency box at the top to show euros or shekels at that day's official (ECB) rate; the rate and its date are shown. A price a site quoted in another currency shows the original amount and the rate used.
 

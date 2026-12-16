@@ -189,3 +189,20 @@ label.link.file { cursor: pointer; }
 .dash { display: inline-block; width: 14px; border-top: 2px dashed var(--text-secondary); }
 .rej { padding-inline-start: 18px; font-size: 13px; }
 .rej li { margin: 4px 0; }
+
+.stop { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+.hotel { border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin: 8px 0; }
+.hotel.verified { border-color: #00a888; }
+.hotel.ghost { border-color: var(--error); }
+.verdict { font-size: 11px; white-space: nowrap; }
+.v-verified { color: #00a888; } .v-ghost, .v-unavailable { color: var(--error); } .v-single { color: var(--series-4); }
+table.mini { font-size: 12px; margin: 6px 0; }
+table.mini td, table.mini th { padding: 3px 4px; }
+.add-price, .add-hotel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.add-price select, .add-hotel input[type=text], .tiny-in { font: inherit; font-size: 13px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-0); color: var(--text-primary); }
+.tiny-in { width: 64px; } .tiny-in.w { width: 92px; }
+.add-hotel input[type=text] { flex: 1; min-width: 120px; }
+.link.tiny { font-size: 11px; padding: 2px 6px; }
+.hotel-name { display: inline-flex; gap: 6px; align-items: center; }
+.advice { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; padding: 10px; border-radius: 8px; background: var(--surface-0); margin-bottom: 8px; font-size: 13px; }
+.advice.good b { color: #00a888; } .advice.late b { color: var(--error); }

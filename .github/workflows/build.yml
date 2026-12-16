@@ -156,7 +156,7 @@ jobs:
         run: |
           echo "{\"build\": ${GITHUB_RUN_NUMBER}, \"sha\": \"${GITHUB_SHA::7}\"}" > version.json
           files="trip-flights.apk version.json"
-          for f in emulator-out/screen-en.png emulator-out/screen-he.png emulator-out/screen-trip.png emulator-out/screen-results.png emulator-out/search-log.txt emulator-out/screen-group.png emulator-out/search-log-group.txt; do [ -f "$f" ] && files="$files $f"; done
+          for f in emulator-out/screen-en.png emulator-out/screen-he.png emulator-out/screen-trip.png emulator-out/screen-results.png emulator-out/search-log.txt emulator-out/screen-group.png emulator-out/search-log-group.txt emulator-out/background-notification.txt; do [ -f "$f" ] && files="$files $f"; done
           notes="Build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7}). Tested on an Android 14 emulator. On your phone: download trip-flights.apk and open it to install. Installed apps show an Update button when a newer build is published."
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload latest $files --clobber --repo "$GITHUB_REPOSITORY"

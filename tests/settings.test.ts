@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { placeName } from "../src/trip";
 import { defaultMulti, hubsFor, newGroup, validateMulti } from "../src/groups";
 import { isNewer } from "../src/update";
-import { hotelLinks, daysUntil } from "../src/extras";
+import { daysUntil } from "../src/extras";
 
 describe("generic trips", () => {
   it("uses the user's own places, groups and year", () => {
@@ -21,11 +21,6 @@ describe("generic trips", () => {
 });
 
 describe("extras", () => {
-  it("builds hotel links for the destination and dates", () => {
-    const h = hotelLinks({ dest: "CLJ", checkin: "2027-08-05", checkout: "2027-08-09", adults: 5 }, "en");
-    expect(h.rooms).toBe(2);
-    expect(h.booking).toContain("ss=Cluj&checkin=2027-08-05&checkout=2027-08-09&group_adults=5&no_rooms=2");
-  });
   it("counts days to departure", () => {
     expect(daysUntil("2027-07-29", new Date(2026, 11, 16))).toBe(225);
   });

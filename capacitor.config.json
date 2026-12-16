@@ -2,5 +2,17 @@
   "appId": "com.adibend.tripflights",
   "appName": "Trip Flights",
   "webDir": "dist",
-  "plugins": { "CapacitorHttp": { "enabled": true } }
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "BackgroundRunner": {
+      "label": "com.adibend.tripflights.check",
+      "src": "runners/background.js",
+      "event": "checkPrices",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
+    }
+  }
 }

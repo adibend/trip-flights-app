@@ -177,6 +177,19 @@ for i in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input swipe 160 150 160 600 15
 sleep 1
 adb exec-out screencap -p > "$OUT/screen-group.png"
 
+# Background check: the runner must check the trips and post a notification, even with no change.
+adb shell pm grant com.adibend.tripflights android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input swipe 160 150 160 600 150; done
+tap_visible "Run a background check now" || fail "background check button not reachable"
+bgfound=""
+for i in $(seq 1 40); do
+  sleep 10
+  if adb shell dumpsys notification --noredact | grep -q -E "Price check|Price drop"; then bgfound=1; break; fi
+done
+adb shell dumpsys notification --noredact | grep -E "android.title|android.text" | grep -v -i "android system\|usb" | head -6 | tee "$OUT/background-notification.txt"
+[ -n "$bgfound" ] || fail "background check posted no notification"
+adb exec-out screencap -p > "$OUT/screen-background.png"
+
 adb logcat -d > "$OUT/logcat.txt"
 # Only this app's crashes count (other emulator apps sometimes crash on their own).
 if grep -q "AndroidRuntime: Process: $PKG" "$OUT/logcat.txt"; then

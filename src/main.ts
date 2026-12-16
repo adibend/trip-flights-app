@@ -3,19 +3,27 @@ import { Browser } from "@capacitor/browser";
 import { getLang, setLang, shortDate, t, usd, type Lang } from "./i18n";
 import { RECORDED, placeName, type TripSettings } from "./trip";
 import {
-  BUILTIN_HUBS, KIND_SLOT, defaultMulti, hubsFor, newGroup, paxOf, planMulti, totalPax, validateMulti,
+  BUILTIN_HUBS, KIND_SLOT, defaultMulti, hubsFor, newGroup, paxOf, totalPax, validateMulti,
   type Group, type LegKind, type MultiTrip, type Plan, type PlanLeg, type Rejection,
 } from "./groups";
 import { routeMap, type MapPlace, type MapRoute } from "./map";
 import { AIRPORTS, airport, airportLabel, cityEntries, parsePlaces } from "./airports";
-import { bestCombos, cheapestByDate, codeList, defaultSimple, simpleLegs, threeChoices, topOffers, validateSimple, type Choice, type Combo, type SimpleSaved, type SimpleTrip } from "./simple";
+import { bestCombos, cheapestByDate, codeList, defaultSimple, threeChoices, topOffers, validateSimple, type Choice, type Combo, type SimpleSaved, type SimpleTrip } from "./simple";
 import { CURRENCIES, fetchRates, getCurrency, getRates, setCurrency, setRates, type Currency } from "./currency";
 import { BUILD, checkForUpdate, type UpdateInfo } from "./update";
 import type { Offer } from "./types";
 import { compareUrls } from "./links";
 import { isNative, nativeHttp } from "./http";
-import { DEFAULT_RULES, DEFAULT_SOURCES, createSearcher, type Rules, type Sources } from "./search";
-import { daysUntil, historyChart, hotelLinks, lastChange, onReminderTap, setDailyReminder, shareText, sparkline, type HistoryPoint, type HotelQuery } from "./extras";
+import { DEFAULT_RULES, DEFAULT_SOURCES, type Rules, type Sources } from "./search";
+import { daysUntil, historyChart, lastChange, shareText, sparkline, type HistoryPoint } from "./extras";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { BackgroundRunner } from "@capacitor/background-runner";
+import { App } from "@capacitor/app";
+import { checkTrip, type CheckResult } from "./check";
+import { compareSnapshots } from "./alerts";
+import type { BgResult, BgState } from "./background";
+import { bestPrice, type Hotel, type HotelSite } from "./hotels";
+import { costPanel, defaultTracking, defaultTripExtras, hotelsPanel, stopsFor, toUsdToday, trackingPanel, type Tracking, type TripExtras } from "./panels";
 
 // ---------------------------------------------------------------- model
 interface MultiSaved {
@@ -36,6 +44,7 @@ interface Trip {
   lowest: number | null;
   rules: Rules;
   lastPrices: Record<string, number>; // last verified cheapest per source/route/day, for the >5% re-check
+  x: TripExtras; // hotels, costs, tracking state
 }
 interface State {
   trips: Trip[];
@@ -48,7 +57,7 @@ interface State {
   settingsError: string | null;
   draftKind: Kind | null; // kind chosen in the form before saving
   draftMulti: MultiTrip | null; // meeting-city form being edited (groups added/removed before saving)
-  reminder: { on: boolean; time: string };
+  tracking: Tracking;
   toast: string;
   update: UpdateInfo | null;
 }
@@ -74,7 +83,7 @@ const store = {
 const newId = () => Math.random().toString(36).slice(2, 9);
 
 function newTrip(kind: Kind, name = ""): Trip {
-  return { id: newId(), kind, name, simple: defaultSimple(), multi: defaultMulti(), multiSaved: null, simpleSaved: null, history: [], lowest: null, rules: { ...DEFAULT_RULES }, lastPrices: {} };
+  return { id: newId(), kind, name, simple: defaultSimple(), multi: defaultMulti(), multiSaved: null, simpleSaved: null, history: [], lowest: null, rules: { ...DEFAULT_RULES }, lastPrices: {}, x: defaultTripExtras() };
 }
 
 /** First run after this update: turn the single trip stored by older versions into the first trip. */
@@ -87,6 +96,7 @@ function loadTrips(): Trip[] {
     multi: x.multi ? { ...defaultMulti(), ...x.multi } : x.group ? fromOldSettings(x.group) : defaultMulti(),
     multiSaved: x.multiSaved ?? null,
     rules: { ...DEFAULT_RULES, ...x.rules },
+    x: { ...defaultTripExtras(), ...x.x },
   } as Trip);
   const stored = store.get<Stored[] | null>("trips", null);
   if (stored?.length) return stored.map(fix);
@@ -107,7 +117,7 @@ const state: State = {
   settingsError: null,
   draftKind: null,
   draftMulti: null,
-  reminder: store.get("reminder", { on: false, time: "09:00" }),
+  tracking: { ...defaultTracking(), ...store.get<Partial<Tracking>>("tracking", {}) },
   toast: "",
   update: null,
 };
@@ -126,6 +136,8 @@ const M = () => trip().multi;
 function persist() {
   store.set("trips", state.trips);
   store.set("activeTrip", state.activeId);
+  store.set("tracking", state.tracking);
+  scheduleSync();
 }
 
 // ---------------------------------------------------------------- helpers
@@ -195,7 +207,7 @@ function render() {
     ${isNative() ? searchPanel() : `<p class="muted">${t("webOnly")}</p>`}
   </section>
 
-  ${hotelsCard()}
+  ${extraPanels()}
 
   <p class="muted small">${t("note")}</p>
   <p class="muted small">v1.0.${BUILD} · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>
@@ -755,26 +767,18 @@ function countdown(): string {
   return n > 0 && (tr.kind === "group" || codeList(tr.simple.to).length) ? `<span class="count">${t("daysLeft", { n })}</span>` : "";
 }
 
-function hotelQuery(): HotelQuery | null {
-  const tr = trip();
-  if (tr.kind === "simple") {
-    const s = tr.simple;
-    const dest = codeList(s.to)[0];
-    if (!dest || s.oneWay) return null;
-    return { dest, checkin: s.departFrom, checkout: s.returnFrom, adults: s.pax };
-  }
-  const m = M();
-  return { dest: codeList(m.dest)[0], checkin: m.destBy.slice(0, 10), checkout: m.returnFrom, adults: totalPax(m) };
+function bestPlan(): Plan | null {
+  return trip().multiSaved?.plans.find((p) => p.complete) ?? null;
 }
+const currentBest = () => trip().history.length ? trip().history[trip().history.length - 1].best : null;
+const firstFlightDate = () => trip().kind === "simple" ? trip().simple.departFrom : [...M().groups.map((g) => g.viaDate).filter(Boolean), M().meetFrom].sort()[0];
 
-function hotelsCard(): string {
-  const q = hotelQuery();
-  if (!q) return "";
-  const h = hotelLinks(q, getLang());
-  return `<section class="card"><h2>${t("hotels", { dest: place(q.dest) })}</h2>
-    <p class="muted small">${t("hotelsHint", { from: shortDate(q.checkin), to: shortDate(q.checkout), n: q.adults, rooms: h.rooms })}</p>
-    <div class="form-actions"><button class="book" data-url="${esc(h.booking)}">Booking</button>
-    <button class="link" data-url="${esc(h.expedia)}">Expedia</button><button class="link" data-url="${esc(h.google)}">Google Hotels</button></div></section>`;
+function extraPanels(): string {
+  const tr = trip();
+  const stops = stopsFor(tr.kind, tr.simple, tr.multi, bestPlan(), tr.x);
+  const people = tr.kind === "simple" ? tr.simple.pax : totalPax(tr.multi);
+  return hotelsPanel(stops, tr.x) + costPanel(currentBest(), stops, tr.x, people) +
+    trackingPanel(state.tracking, tr.x, firstFlightDate(), currentBest(), tr.lowest, isNative());
 }
 
 function shareSummary(): string {
@@ -806,8 +810,6 @@ function searchPanel(): string {
       <label><input type="checkbox" data-src="wizz" ${state.sources.wizz ? "checked" : ""}> Wizz Air</label>
       <label><input type="checkbox" data-src="ryanair" ${state.sources.ryanair ? "checked" : ""}> Ryanair</label></div>
     <button class="primary" id="go" ${state.busy ? "disabled" : ""}>${state.busy ? t("searching") : t("searchNow")}</button>
-    <div class="reminder"><label><input type="checkbox" id="rem-on" ${state.reminder.on ? "checked" : ""}> ${t("reminder")}</label>
-      <input type="time" id="rem-time" value="${state.reminder.time}"></div>
     <ul class="log">${state.log.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
 }
 
@@ -990,16 +992,7 @@ function bind() {
     const r = await shareText(trip().name || defaultName(trip()), shareSummary());
     if (r === "copied") flash(t("copied"));
   };
-  const remOn = document.getElementById("rem-on") as HTMLInputElement | null;
-  const remTime = document.getElementById("rem-time") as HTMLInputElement | null;
-  const applyReminder = async () => {
-    state.reminder = { on: !!remOn?.checked, time: remTime?.value || "09:00" };
-    store.set("reminder", state.reminder);
-    const ok = await setDailyReminder(state.reminder.on, state.reminder.time, t("title"), t("reminderBody"));
-    if (state.reminder.on) flash(ok ? t("reminderSet", { time: state.reminder.time }) : t("reminderDenied"));
-  };
-  if (remOn) remOn.onchange = () => void applyReminder();
-  if (remTime) remTime.onchange = () => state.reminder.on && void applyReminder();
+  bindPanels();
   const form = document.getElementById("settings") as HTMLDetailsElement | null;
   if (form) form.ontoggle = () => (state.settingsOpen = form.open);
   const save = document.getElementById("save");
@@ -1084,53 +1077,228 @@ async function runSearch() {
     state.log.push(m);
     render();
   };
-  const searcher = createSearcher(nativeHttp, getLang(), state.sources, {
-    blocked: (src, reason) => say(t("blocked", { src, reason })),
-    failed: (src, reason) => say(t("failed", { src, err: reason })),
-    rechecked: (key, before, after, ok) => say(t(ok ? "recheckOk" : "recheckBad", { what: key.split("|").slice(1, 4).join(" "), before: usd(before), after: usd(after) })),
-  }, { rules: tr.rules, previous: tr.lastPrices });
-  const time = new Date().toISOString();
   try {
-    let best: number | null = null;
-    const byCity: Record<string, number> = {};
-    const legs: Record<string, number> = {};
+    if (tr.kind === "simple") say(t("searchRoute", { from: places(tr.simple.from), to: places(tr.simple.to) }));
+    const r = await checkTrip(nativeHttp, tr, getLang(), state.sources, {
+      blocked: (src, reason) => say(t("blocked", { src, reason })),
+      failed: (src, reason) => say(t("failed", { src, err: reason })),
+      rechecked: (key, before, after, ok) => say(t(ok ? "recheckOk" : "recheckBad", { what: key.split("|").slice(1, 4).join(" "), before: usd(before), after: usd(after) })),
+      progress: (hub) => say(t("searchCity", { city: place(hub) === hub ? hub : place(hub) })),
+    });
     if (tr.kind === "simple") {
-      const L = simpleLegs(tr.simple);
-      say(t("searchRoute", { from: places(tr.simple.from), to: places(tr.simple.to) }));
-      const [outbound, inbound] = await Promise.all([
-        searcher.legs(L.out.from, L.out.to, L.out.dates, L.out.pax),
-        L.back ? searcher.legs(L.back.from, L.back.to, L.back.dates, L.back.pax) : Promise.resolve([] as Offer[]),
-      ]);
-      tr.simpleSaved = { time, outbound, inbound };
-      const combos = bestCombos(outbound, inbound, tr.simple.oneWay);
-      best = combos[0] ? Math.round(combos[0].total) : null;
-      const minOf = (l: Offer[]) => (l.length ? Math.round(Math.min(...l.map((o) => o.totalUsd))) : undefined);
-      const o = minOf(outbound), b = minOf(inbound);
-      if (o != null) legs[`${places(tr.simple.from)}${arrow()}${places(tr.simple.to)}`] = o;
-      if (b != null) legs[`${places(tr.simple.to)}${arrow()}${places(tr.simple.from)}`] = b;
-      say(combos.length ? t("doneSimple", { n: outbound.length + inbound.length }) : t("noneSimple"));
+      const n = (r.simpleSaved?.outbound.length ?? 0) + (r.simpleSaved?.inbound.length ?? 0);
+      say(r.best != null ? t("doneSimple", { n }) : t("noneSimple"));
     } else {
-      const res = await planMulti(tr.multi, searcher.legs, (h) => say(t("searchCity", { city: cityName(h) })));
-      tr.multiSaved = { time, ...res };
-      const complete = res.plans.filter((p) => p.complete);
-      for (const p of complete) byCity[cityName(p.hub)] = Math.round(p.total);
-      best = complete[0] ? Math.round(complete[0].total) : null;
-      if (complete[0]) for (const l of complete[0].legs) if (l.offer) legs[`${cityName(complete[0].hub)}: ${legName(l)}`] = Math.round(l.offer.totalUsd);
-      say(complete.length ? t("done", { n: complete.length }) : t("noneFound"));
-      if (res.rejected.length) say(t("rejectedN", { n: res.rejected.length }));
+      const ok = r.multiSaved?.plans.filter((p) => p.complete).length ?? 0;
+      say(ok ? t("done", { n: ok }) : t("noneFound"));
+      if (r.multiSaved?.rejected.length) say(t("rejectedN", { n: r.multiSaved.rejected.length }));
     }
-    if (searcher.dropped().includes("Google")) say(t("googleTip"));
-    tr.history = [...tr.history, { time, best, byCity, legs }].slice(-100);
-    tr.lastPrices = { ...tr.lastPrices, ...searcher.observed() };
-    if (best != null && (tr.lowest == null || best < tr.lowest)) {
-      if (tr.lowest != null) say(t("newLow") + " " + usd(best));
-      tr.lowest = best;
-    }
+    if (r.dropped.includes("Google")) say(t("googleTip"));
+    const alerts = applyResult(tr, r);
+    for (const a of alerts) say("🔔 " + a.text[getLang()]);
+    if (alerts.length) void notify(t("alertTitle", { n: alerts.length }), alerts.map((a) => a.text[getLang()]).join("\n"));
     persist();
   } finally {
     state.busy = false;
     render();
   }
+}
+
+/** Stores a check's results on the trip (search button or background) and returns its alerts. */
+function applyResult(tr: Trip, r: CheckResult) {
+  if (r.simpleSaved) tr.simpleSaved = r.simpleSaved;
+  if (r.multiSaved) tr.multiSaved = r.multiSaved;
+  tr.history = [...tr.history, { time: r.time, best: r.best, byCity: r.byCity, legs: r.legs }].slice(-100);
+  tr.lastPrices = { ...tr.lastPrices, ...r.observed };
+  const alerts = compareSnapshots(tr.x.snapshot, r.snapshot, state.tracking.thresholds);
+  tr.x.snapshot = r.snapshot;
+  if (r.best != null && (tr.lowest == null || r.best < tr.lowest)) tr.lowest = r.best;
+  tr.x.alerts = [...tr.x.alerts, ...alerts.map((alert) => ({ time: r.time, alert }))].slice(-30);
+  return alerts;
+}
+
+async function notify(title: string, body: string) {
+  if (!isNative()) return;
+  try {
+    const p = await LocalNotifications.checkPermissions();
+    if (p.display !== "granted") return;
+    await LocalNotifications.schedule({ notifications: [{ id: Math.floor(Date.now() / 1000) % 100000, title, body }] });
+  } catch {
+    /* notifications unavailable */
+  }
+}
+
+// ---------------------------------------------------------------- background runner
+const RUNNER = "com.adibend.tripflights.check";
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleSync() {
+  if (!isNative()) return;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => void syncRunner(), 800);
+}
+async function syncRunner() {
+  const bg: BgState = {
+    enabled: state.tracking.enabled,
+    times: state.tracking.times,
+    thresholds: state.tracking.thresholds,
+    lang: getLang(),
+    sources: state.sources,
+    trips: state.trips.filter((x) => x.x.track).map((x) => {
+      // Background checks keep to the three best meeting cities so they finish quickly.
+      const top = (x.multiSaved?.plans ?? []).filter((p) => p.complete).slice(0, 3).map((p) => p.hub.airports[0]);
+      const multi = top.length ? { ...x.multi, hubs: [], autoHubs: false, extraHubs: top.join(",") } : x.multi;
+      return { id: x.id, name: x.name || defaultName(x), kind: x.kind, simple: x.simple, multi, rules: x.rules, lastPrices: x.lastPrices, snapshot: x.x.snapshot };
+    }),
+  };
+  try {
+    await BackgroundRunner.dispatchEvent({ label: RUNNER, event: "sync", details: { state: JSON.stringify(bg) } });
+  } catch {
+    /* runner unavailable */
+  }
+}
+async function pullRunner() {
+  if (!isNative()) return;
+  try {
+    const r = await BackgroundRunner.dispatchEvent<{ results: BgResult[]; lastRun: number | null }>({ label: RUNNER, event: "pull", details: {} });
+    if (!r) return;
+    if (r.lastRun) state.tracking.lastRun = r.lastRun;
+    for (const res of r.results ?? []) {
+      const tr = state.trips.find((x) => x.id === res.tripId);
+      if (tr) applyResult(tr, res);
+    }
+    if (r.results?.length) {
+      store.set("trips", state.trips);
+      flash(t("bgPulled", { n: r.results.length }));
+    }
+    store.set("tracking", state.tracking);
+    render();
+  } catch {
+    /* runner unavailable */
+  }
+}
+
+function bindPanels() {
+  const tr = trip();
+  const x = tr.x;
+  const key = (s: string) => s.split(":");
+  const findHotel = (stop: string, id: string) => (x.hotels[stop] ?? []).find((h) => h.id === id);
+  document.querySelectorAll<HTMLButtonElement>("[data-add-hotel]").forEach((b) => (b.onclick = () => {
+    const stop = b.dataset.addHotel!;
+    const name = document.querySelector<HTMLInputElement>(`[data-new-hotel="${stop}"]`)?.value.trim();
+    const score = Number(document.querySelector<HTMLInputElement>(`[data-new-score="${stop}"]`)?.value) || null;
+    if (!name) return;
+    x.hotels[stop] = [...(x.hotels[stop] ?? []), { id: newId(), name, score, prices: [], chosen: !(x.hotels[stop] ?? []).length }];
+    persist();
+    render();
+  }));
+  document.querySelectorAll<HTMLButtonElement>("[data-ap]").forEach((b) => (b.onclick = () => {
+    const id = b.dataset.ap!;
+    const [stop, hid] = key(id);
+    const h = findHotel(stop, hid);
+    if (!h) return;
+    const v = (sel: string) => document.querySelector<HTMLInputElement>(`[${sel}="${id}"]`);
+    const cur = (document.querySelector<HTMLSelectElement>(`[data-ap-cur="${id}"]`)?.value) ?? "USD";
+    const conv = (raw: string | undefined) => (raw ? toUsdToday(Number(raw), cur) : null);
+    const site = (document.querySelector<HTMLSelectElement>(`[data-ap-site="${id}"]`)?.value ?? "Booking") as HotelSite;
+    const entry = { site, breakfastUsd: conv(v("data-ap-b")?.value), roomOnlyUsd: conv(v("data-ap-r")?.value), available: !!v("data-ap-av")?.checked, checkedAt: new Date().toISOString() };
+    if (cur !== "USD" && (v("data-ap-b")?.value || v("data-ap-r")?.value) && entry.breakfastUsd == null && entry.roomOnlyUsd == null) return flash(t("rateMissing"));
+    const before = bestPrice(h);
+    h.prices = [...h.prices.filter((p) => p.site !== site), entry];
+    const after = bestPrice(h);
+    if (before != null && after != null && (before - after) / before * 100 >= state.tracking.thresholds.hotelPct) {
+      const alert = { kind: "leg" as const, text: { en: `${h.name}: ${usd(before)} → ${usd(after)}`, he: `${h.name}: ${usd(before)} ← ${usd(after)}` } };
+      x.alerts = [...x.alerts, { time: entry.checkedAt, alert }].slice(-30);
+      flash("🔔 " + alert.text[getLang()]);
+    }
+    persist();
+    render();
+  }));
+  document.querySelectorAll<HTMLButtonElement>("[data-rm-price]").forEach((b) => (b.onclick = () => {
+    const [stop, hid, i] = key(b.dataset.rmPrice!);
+    const h = findHotel(stop, hid);
+    if (h) h.prices.splice(Number(i), 1);
+    persist();
+    render();
+  }));
+  document.querySelectorAll<HTMLButtonElement>("[data-rm-hotel]").forEach((b) => (b.onclick = () => {
+    const [stop, hid] = key(b.dataset.rmHotel!);
+    x.hotels[stop] = (x.hotels[stop] ?? []).filter((h: Hotel) => h.id !== hid);
+    persist();
+    render();
+  }));
+  document.querySelectorAll<HTMLInputElement>("[data-pick]").forEach((r) => (r.onchange = () => {
+    const [stop, hid] = key(r.dataset.pick!);
+    (x.hotels[stop] ?? []).forEach((h) => (h.chosen = h.id === hid));
+    persist();
+    render();
+  }));
+  document.querySelectorAll<HTMLInputElement>("[data-rooms]").forEach((inp) => (inp.onchange = () => {
+    x.rooms[inp.dataset.rooms!] = Math.max(1, Number(inp.value) || 1);
+    persist();
+    render();
+  }));
+  const ms = document.getElementById("min-score") as HTMLInputElement | null;
+  if (ms) ms.onchange = () => {
+    x.minScore = Math.max(0, Math.min(10, Number(ms.value) || 0));
+    persist();
+    render();
+  };
+  document.querySelectorAll<HTMLInputElement>("[data-extra]").forEach((inp) => (inp.onchange = () => {
+    (x.extras as any)[inp.dataset.extra!] = Math.max(0, Number(inp.value) || 0);
+    persist();
+    render();
+  }));
+  const ps = document.getElementById("prev-save");
+  if (ps) ps.onclick = async () => {
+    const val = (k: string) => document.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-prev="${k}"]`)?.value ?? "";
+    const p = { label: val("label"), date: val("date"), currency: val("currency") || "USD", flights: Number(val("flights")) || 0, hotels: Number(val("hotels")) || 0, extras: Number(val("extras")) || 0, usdRate: null as number | null };
+    if (p.currency === "USD") p.usdRate = 1;
+    else {
+      try {
+        // the rate on the day it was paid (ECB history), or today's if no date
+        const d = await (isNative() ? nativeHttp.getJson : (u: string) => fetch(u).then((r) => r.json()))(`https://api.frankfurter.app/${p.date || "latest"}?from=${p.currency}&to=USD`);
+        p.usdRate = d.rates.USD;
+      } catch {
+        flash(t("rateMissing"));
+      }
+    }
+    x.previous = p;
+    persist();
+    render();
+  };
+  const bgSave = document.getElementById("bg-save");
+  const readTracking = () => {
+    const times = (document.getElementById("bg-times") as HTMLInputElement | null)?.value.split(/[\s,;]+/).filter((v) => /^\d{1,2}:\d{2}$/.test(v)).map((v) => v.padStart(5, "0")) ?? state.tracking.times;
+    document.querySelectorAll<HTMLInputElement>("[data-th]").forEach((inp) => ((state.tracking.thresholds as any)[inp.dataset.th!] = Math.max(0, Number(inp.value) || 0)));
+    document.querySelectorAll<HTMLInputElement>("[data-th-b]").forEach((inp) => ((state.tracking.thresholds as any)[inp.dataset.thB!] = inp.checked));
+    state.tracking.times = times.length ? times : state.tracking.times;
+    state.tracking.enabled = !!(document.getElementById("bg-on") as HTMLInputElement | null)?.checked;
+    x.track = !!(document.getElementById("bg-track") as HTMLInputElement | null)?.checked;
+  };
+  if (bgSave) bgSave.onclick = async () => {
+    readTracking();
+    if (state.tracking.enabled) {
+      const perm = await LocalNotifications.requestPermissions().catch(() => ({ display: "denied" }));
+      await BackgroundRunner.requestPermissions({ apis: ["notifications"] }).catch(() => undefined);
+      if (perm.display !== "granted") flash(t("reminderDenied"));
+      else flash(t("bgSaved", { times: state.tracking.times.join(", ") }));
+    }
+    persist();
+    render();
+  };
+  const bgNow = document.getElementById("bg-now");
+  if (bgNow) bgNow.onclick = async () => {
+    readTracking();
+    persist();
+    await syncRunner();
+    flash(t("bgRunning"));
+    try {
+      await BackgroundRunner.dispatchEvent({ label: RUNNER, event: "checkPrices", details: { force: true } });
+    } catch (e) {
+      flash(String((e as Error).message ?? e).slice(0, 80));
+    }
+    await pullRunner();
+  };
 }
 
 function flash(msg: string) {
@@ -1163,7 +1331,8 @@ void checkForUpdate().then((u) => {
   state.update = u;
   if (u) render();
 });
-onReminderTap(() => {
-  if (!state.busy) void runSearch();
-});
+if (isNative()) {
+  void App.addListener("resume", () => void pullRunner());
+  void syncRunner().then(() => pullRunner());
+}
 render();
