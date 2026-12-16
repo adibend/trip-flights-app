@@ -49,6 +49,16 @@ const cookieHeader = () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
 const ahead = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
 
 describe.skipIf(!process.env.LIVE)("live sites", () => {
+  it("Google Flights page diagnostics", async () => {
+    const { encodeTfs } = await import("../src/tfs");
+    const url = `https://www.google.com/travel/flights?tfs=${encodeURIComponent(encodeTfs([{ date: ahead, from: "TLV", to: "OTP" }], 2))}&hl=en-US&curr=USD`;
+    const r = await nodeHttp.getText(url, { "Accept-Language": "en-US,en;q=0.9" });
+    const keys = [...r.text.matchAll(/key: '(ds:\d+)'/g)].map((m) => m[1]);
+    const scripts = [...r.text.matchAll(/<script[^>]*class="([^"]*)"/g)].map((m) => m[1]).slice(0, 20);
+    console.log(JSON.stringify({ status: r.status, length: r.text.length, title: r.text.match(/<title>([^<]*)/)?.[1], keys, scripts,
+      consent: /consent\.google/.test(r.text), ds1: r.text.indexOf("ds:1") }));
+  }, 60_000);
+
   it("Google Flights returns priced flights", async () => {
     const offers = await searchGoogle(nodeHttp, "TLV", "OTP", ahead, 2, "en");
     console.log(`Google TLV-OTP ${ahead}: ${offers.length} offers, cheapest $${Math.min(...offers.map((o) => o.totalUsd))}`);
