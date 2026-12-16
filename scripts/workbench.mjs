@@ -179,7 +179,7 @@ await step("Set up TLV → Warsaw (place search by city name)", async () => {
   await openSetup();
   await page.locator('[data-place="to"]').fill("Warsaw");
   await save();
-  await page.getByText("Tel Aviv → Warsaw").first().waitFor();
+  await page.locator("h1", { hasText: "Tel Aviv → Warsaw" }).waitFor();
 });
 let total1 = 0;
 await step("Search: 3 options with prices and booking buttons", async () => {
@@ -192,6 +192,9 @@ await step("Search: 3 options with prices and booking buttons", async () => {
   expect(books >= 3, `expected booking buttons, got ${books}`);
   const sources = (await text()).match(/Wizz Air|LOT|El Al/g) || [];
   expect(sources.length > 0, "no airline names on the results");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: `${OUT}/simple-top.png` });
+  await card.screenshot({ path: `${OUT}/simple-options.png` });
   return `cheapest $${total1}, ${books} booking buttons, sources Google+Wizz used`;
 });
 await step("Booking button opens the airline/search site with the route", async () => {
@@ -284,17 +287,25 @@ await step("Sample trip loads (couple via London + family) and searches", async 
   await page.getByText(/Search finished|No complete itinerary/).first().waitFor({ timeout: 400000 });
   const t = await text();
   expect(/3 options to choose from/.test(t), "no 3 options for the group trip");
-  const legs = (t.match(/(Couple|Family|Everyone): [^\n]+\$[\d,]+/g) || []).length;
+  const legs = (await page.locator(".opt .flight").allInnerTexts()).filter((f) => /\$[\d,]+/.test(f)).length;
   expect(legs >= 5, `only ${legs} priced legs`);
-  const nonDirect = (t.match(/(Couple|Family|Everyone): [^\n]+ · \d stops? · [^\n]+/g) || []);
-  expect(!nonDirect.length, `connecting flights in the plan: ${nonDirect.join(" | ")}`);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: `${OUT}/group-top.png` });
+  await page.locator(".opts").first().screenshot({ path: `${OUT}/group-options.png` });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: `${OUT}/group-dark.png` });
+  await page.emulateMedia({ colorScheme: "light" });
+  const legTexts = await page.locator(".opt .flight").allInnerTexts();
+  const nonDirect = legTexts.filter((x) => /\d stops?/.test(x)).map((x) => x.split("\n")[0]);
+  expect(legTexts.length >= 5 && !nonDirect.length, `connecting flights in the plan: ${nonDirect.join(" | ")}`);
   // The Bucharest option: TLV→London, London→Bucharest, TLV→Bucharest, Bucharest→Cluj, Cluj→TLV - all nonstop.
   const opt = page.locator(".opt", { hasText: "Bucharest" });
   expect(await opt.count(), "Bucharest is not among the 3 options");
   const ot = await opt.first().innerText();
-  const need = [/Couple: Tel Aviv → London[^\n]* · direct · /, /Couple: London → Bucharest[^\n]* · direct · /, /Family: Tel Aviv → Bucharest[^\n]* · direct · /,
-    /Everyone: Bucharest → Cluj[^\n]* · direct · /, /Everyone: Cluj → Tel Aviv[^\n]* · direct · /];
-  const missing = need.filter((r) => !r.test(ot)).map(String);
+  const flights = await opt.first().locator(".flight").allInnerTexts();
+  const need = ["Couple: Tel Aviv → London", "Couple: London → Bucharest", "Family: Tel Aviv → Bucharest", "Everyone: Bucharest → Cluj", "Everyone: Cluj → Tel Aviv"];
+  const missing = need.filter((n) => !flights.some((f) => f.startsWith(n) && /\bdirect\b/.test(f) && /\$[\d,]+/.test(f)));
   expect(!missing.length, `Bucharest option is missing nonstop legs: ${missing.join(", ")}\n${ot}`);
   return `${legs} legs, all nonstop; Bucharest option: TLV→London, London→Bucharest, TLV→Bucharest, Bucharest→Cluj, Cluj→TLV`;
 });
@@ -423,7 +434,7 @@ await step("New trip with my own dates and places (sister: TLV → WAW)", async 
   await page.locator('[data-simple="returnFrom"]').fill("2027-03-17");
   await page.locator('[data-simple="returnTo"]').fill("2027-03-18");
   await save();
-  await page.getByText("Tel Aviv → Warsaw").first().waitFor();
+  await page.locator("h1", { hasText: "Tel Aviv → Warsaw" }).waitFor();
   await page.getByText("10.03–12.03").first().waitFor();
   await search(/Search finished/);
   const card = await threeOptions();

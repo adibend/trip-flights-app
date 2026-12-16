@@ -103,7 +103,7 @@ export function hotelsPanel(stops: (Stop & { title: string })[], x: TripExtras):
         <button class="link" data-add-hotel="${s.key}">+ ${t("hAdd")}</button></div>
     </div>`;
   }).join("");
-  return `<section class="card"><h2>${t("hotelsTitle")}</h2>
+  return `<section class="card" id="sec-hotels"><h2>${t("hotelsTitle")}</h2>
     <p class="muted small">${t("hotelsExplain")}</p>
     <p class="small"><label>${t("hMinScore")} <input type="number" step="0.5" min="0" max="10" class="tiny-in" id="min-score" value="${x.minScore}"></label></p>
     ${body}</section>`;
@@ -138,7 +138,7 @@ export function costPanel(flights: number | null, stops: (Stop & { title: string
   const num = (k: keyof Extras, label: string) => `<label class="field"><span>${label}</span><input type="number" min="0" data-extra="${k}" value="${e[k] || ""}"></label>`;
   const row = (label: string, v: number) => `<tr><td>${label}</td><td class="num">${usd(v)}</td></tr>`;
   const extrasNow = c.bags + c.cityTax + c.tickets + c.other;
-  return `<section class="card"><h2>${t("costTitle")}</h2>
+  return `<section class="card" id="sec-cost"><h2>${t("costTitle")}</h2>
     <div class="table-wrap"><table>
       ${row(t("costFlights") + (flights == null ? ` <small class="muted">(${t("never")})</small>` : ""), c.flights)}
       ${row(`${t("costHotels")} <small class="muted">(${chosen.length}/${stops.length})</small>`, c.hotels)}
@@ -160,7 +160,7 @@ export function trackingPanel(tr: Tracking, x: TripExtras, first: string, curren
   const th = tr.thresholds;
   const n = (k: keyof Thresholds, label: string) => `<label class="field"><span>${label}</span><input type="number" min="0" data-th="${k}" value="${th[k]}"></label>`;
   const statusText = { good: t("advGood"), wait: t("advWait"), late: t("advLate"), unknown: t("advUnknown") }[a.status];
-  return `<section class="card"><h2>${t("trackTitle")}</h2>
+  return `<section class="card" id="sec-alerts"><h2>${t("trackTitle")}</h2>
     <div class="advice ${a.status}"><b>${statusText}</b>
       ${a.target != null ? `<span>${t("advTarget")}: ${usd(a.target)}</span>` : ""}${a.bookBy ? `<span>${t("advBookBy")}: ${a.bookBy.split("-").reverse().join(".")}</span>` : ""}</div>
     <details><summary><span>${t("whyTimes")}</span></summary><p class="small">${t("scheduleExplain")}</p></details>

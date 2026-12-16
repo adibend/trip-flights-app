@@ -1,3 +1,4 @@
+import "@fontsource-variable/manrope";
 import "./style.css";
 import { Browser } from "@capacitor/browser";
 import { getLang, setLang, shortDate, t, usd, type Lang } from "./i18n";
@@ -188,25 +189,81 @@ function placeDatalist(): string {
   return `<datalist id="dl-places">${opts.map((o) => `<option value="${esc(o)}"></option>`).join("")}</datalist>`;
 }
 
+// ---------------------------------------------------------------- hero
+/** The trip as a boarding pass: route codes, dates and travellers; the stub holds the prices. */
+function boardingPass(): string {
+  const tr = trip();
+  let from = "", to = "", via = "";
+  if (tr.kind === "simple") {
+    from = codeList(tr.simple.from)[0] ?? "";
+    to = codeList(tr.simple.to)[0] ?? "";
+  } else {
+    from = codeList(M().groups[0]?.home ?? "")[0] ?? "";
+    to = codeList(M().dest)[0] ?? "";
+    via = t("stopover");
+  }
+  const end = (code: string) => `<div class="pass-end"><b>${code ? esc(code) : "···"}</b><span>${code ? esc(place(code)) : t("fTo")}</span></div>`;
+  return `<div class="pass">
+    <div class="pass-main">
+      <h1>${esc(tr.name || defaultName(tr))}</h1>
+      <div class="pass-route">${end(from)}<div class="pass-path"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><i></i>${via ? `<small>${esc(via)}</small>` : ""}</div>${end(to)}</div>
+      <p class="sub">${esc(subtitle())}</p>
+      ${countdown()}
+    </div>
+    <div class="pass-stub">${tr.kind === "simple" ? simpleKpis() : groupKpis()}</div>
+  </div>`;
+}
+
+function simpleKpis(): string {
+  const tr = trip();
+  const s = tr.simple;
+  const res = tr.simpleSaved;
+  const best = res ? bestCombos(res.outbound, res.inbound, s.oneWay)[0] : undefined;
+  return kpiPair(s.oneWay ? t("bestOneWay") : t("bestRound"), best ? usd(best.total) : "—",
+    `${best ? comboDates(best) : res ? t("noneSimple") : t("never")}${changeHint()}`, res?.time);
+}
+
+function groupKpis(): string {
+  const tr = trip();
+  const best = rows()[0];
+  return kpiPair(t("bestNow"), best ? usd(best.total) : "—",
+    `${best ? esc(best.name) + (best.recorded ? " · " + t("recorded") : "") : ""}${changeHint()}`, tr.multiSaved?.time);
+}
+
+function kpiPair(label: string, value: string, hint: string, time?: string): string {
+  const tr = trip();
+  return `<div class="kpi main"><span class="label">${label}</span><span class="value">${value}</span><span class="hint">${hint}</span></div>
+    <div class="kpi"><span class="label">${t("record")}</span><span class="value">${tr.lowest != null ? usd(tr.lowest) : "—"}</span>
+      <span class="hint">${t("lastSearch")}: ${time ? fmtTime(time) : t("never")}</span></div>`;
+}
+
+/** Bottom tab bar: jumps to the main parts of the page. */
+function tabBar(): string {
+  const icon = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const tabs: [string, string, string][] = [
+    ["settings", t("navTrip"), "M4 6h16M4 12h16M4 18h10"],
+    ["sec-flights", t("navFlights"), "M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"],
+    ["sec-hotels", t("navHotels"), "M3 19V6M3 14h18v5M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11.5a1.5 1.5 0 1 0 0-.01"],
+    ["sec-alerts", t("navAlerts"), "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"],
+  ];
+  return `<nav class="tabbar">${tabs.map(([id, label, d]) => `<button data-go="${id}">${icon(d)}<span>${label}</span></button>`).join("")}</nav>`;
+}
+
 // ---------------------------------------------------------------- render
 function render() {
   const app = document.getElementById("app")!;
   const tr = trip();
   app.innerHTML = `
-  <header>
-    <div>
-      <h1>${esc(tr.name || defaultName(tr))}</h1>
-      <p class="sub">${esc(subtitle())}</p>
+  <header class="hero">
+    <div class="topbar">
+      <select id="trip-pick" aria-label="${t("trips")}">
+        ${state.trips.map((x) => `<option value="${x.id}" ${x.id === tr.id ? "selected" : ""}>${esc(x.name || defaultName(x))}</option>`).join("")}
+      </select>
+      <button class="ghost" id="trip-new" aria-label="${t("newTrip")}">+<span class="lbl"> ${t("newTrip")}</span></button>
+      <select id="cur" aria-label="${t("currency")}">${CURRENCIES.map((c) => `<option ${c === getCurrency() ? "selected" : ""}>${c}</option>`).join("")}</select><button class="ghost lang" id="lang">${getLang() === "he" ? "EN" : "עב"}</button>
     </div>
-    <div class="head-act">${countdown()}<select id="cur" aria-label="${t("currency")}">${CURRENCIES.map((c) => `<option ${c === getCurrency() ? "selected" : ""}>${c}</option>`).join("")}</select><button class="lang" id="lang">${getLang() === "he" ? "EN" : "עב"}</button></div>
+    ${boardingPass()}
   </header>
-
-  <div class="trips">
-    <select id="trip-pick" aria-label="${t("trips")}">
-      ${state.trips.map((x) => `<option value="${x.id}" ${x.id === tr.id ? "selected" : ""}>${esc(x.name || defaultName(x))}</option>`).join("")}
-    </select>
-    <button class="link" id="trip-new">+ ${t("newTrip")}</button>
-  </div>
 
   ${state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.build })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : ""}
   ${rateLine()}
@@ -218,7 +275,7 @@ function render() {
     ${historyChart(tr.history, tr.lowest ?? Math.min(...tr.history.filter((h) => h.best != null).map((h) => h.best!)), (iso) => new Date(iso).toLocaleDateString(getLang() === "he" ? "he-IL" : "en-GB", { day: "2-digit", month: "2-digit" }))}
     <p class="muted small"><span class="ref-key"></span> ${t("record")}</p></section>` : ""}
 
-  <section class="card">
+  <section class="card" id="sec-search">
     <h2>${t("search")}</h2>
     ${canSearch() ? searchPanel() : `<p class="muted">${t("webOnly")}</p>`}
   </section>
@@ -228,6 +285,7 @@ function render() {
   <p class="muted small">${t("note")}</p>
   <p class="muted small">v1.0.${BUILD} · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>
   ${placeDatalist()}
+  ${tabBar()}
   <div class="tip" id="tip" hidden></div>
   ${state.toast ? `<div class="toast">${esc(state.toast)}</div>` : ""}`;
   bind();
@@ -431,14 +489,7 @@ function simpleView(): string {
   const s = tr.simple;
   const res = tr.simpleSaved;
   const combos = res ? bestCombos(res.outbound, res.inbound, s.oneWay) : [];
-  const best = combos[0];
   return `
-  <section class="kpis">
-    <div class="kpi"><span class="label">${s.oneWay ? t("bestOneWay") : t("bestRound")}</span><span class="value">${best ? usd(best.total) : "—"}</span>
-      <span class="hint">${best ? comboDates(best) : res ? t("noneSimple") : t("never")}${changeHint()}</span></div>
-    <div class="kpi"><span class="label">${t("record")}</span><span class="value">${tr.lowest != null ? usd(tr.lowest) : "—"}</span>
-      <span class="hint">${t("lastSearch")}: ${res ? fmtTime(res.time) : t("never")}</span></div>
-  </section>
   ${settingsCard()}
   ${res ? optionsCard(threeChoices(res.outbound, res.inbound, s.oneWay)) : ""}
   ${res ? `<section class="card"><h2>${t("byDate")}</h2>${dateBars(res)}</section>` : ""}
@@ -452,9 +503,8 @@ function optionsCard(choices: Choice[]): string {
   if (!choices.length) return "";
   const base = choices[0].combo.total;
   const tagText = { cheapest: t("optCheapest"), direct: t("optDirect"), alt: t("optOtherDates") };
-  const leg = (o: Offer, label: string) => `<div class="opt-leg"><span>${label}: ${o.from}→${o.to} ${shortDate(o.depDate)} ${weekday(o.depDate)}${o.depTime ? " " + o.depTime : ""} · ${esc(o.airlines.join("/"))} · ${o.stops ? t("stopsN", { n: o.stops }) : t("stops0")}</span>
-    <button class="book" data-url="${esc(o.bookUrl)}">${t("book")}</button></div>`;
-  return `<section class="card"><div class="row-head"><h2>${t("threeOptions")}</h2><button class="link" id="share">${t("share")}</button></div>
+  const leg = (o: Offer, label: string) => flightRow(o, label);
+  return `<section class="card" id="sec-flights"><div class="row-head"><h2>${t("threeOptions")}</h2><button class="link" id="share">${t("share")}</button></div>
     <div class="opts">${choices.map((c, i) => `<div class="opt ${i === 0 ? "best" : ""}">
       <div class="opt-head"><span class="opt-n">${i + 1}</span><span class="opt-tag">${tagText[c.tag]}</span><b>${usd(c.combo.total)}</b></div>
       ${i ? `<p class="muted small">${t("moreThan", { d: usd(c.combo.total - base) })}</p>` : ""}
@@ -523,6 +573,16 @@ interface Row {
 
 const placesOf = (codes: string[]) => [...new Set(codes.map(place))].join("/");
 const allGroups = (l: PlanLeg) => l.groups.length === M().groups.length && M().groups.length > 1;
+/** A flight as travel apps show it: times and codes on a route line, stops in the middle, then airline and price. */
+function flightRow(o: Offer, label: string, price = false): string {
+  const end = (time: string | undefined, code: string) => `<div class="f-end"><b>${time ?? ""}</b><span>${esc(code)}</span></div>`;
+  return `<div class="opt-leg flight">
+    <div class="f-top"><span class="f-who">${esc(label)}</span><span class="f-date">${weekday(o.depDate)} ${shortDate(o.depDate)}</span></div>
+    <div class="f-row">${end(o.depTime, o.from)}<div class="f-path ${o.stops ? "stops" : ""}"><i></i><span>${o.stops ? t("stopsN", { n: o.stops }) : t("stops0")}</span></div>${end(o.arrTime, o.to)}</div>
+    <div class="f-foot"><span class="f-air">${esc(o.airlines.join(" / "))}</span>${price ? `<b class="f-price">${usd(o.totalUsd)}</b>` : ""}<button class="book" data-url="${esc(o.bookUrl)}">${t("book")}</button></div>
+  </div>`;
+}
+
 /** One line for a tap/hover tip: who flies where, when, with whom, stops and price. */
 const legTip = (l: PlanLeg) => {
   const o = l.offer!;
@@ -550,15 +610,8 @@ function rows(): Row[] {
 function groupView(): string {
   const tr = trip();
   const all = rows();
-  const best = all[0];
   const res = tr.multiSaved;
   return `
-  <section class="kpis">
-    <div class="kpi"><span class="label">${t("bestNow")}</span><span class="value">${best ? usd(best.total) : "—"}</span>
-      <span class="hint">${best ? esc(best.name) + (best.recorded ? " · " + t("recorded") : "") : ""}${changeHint()}</span></div>
-    <div class="kpi"><span class="label">${t("record")}</span><span class="value">${tr.lowest != null ? usd(tr.lowest) : "—"}</span>
-      <span class="hint">${t("lastSearch")}: ${res ? fmtTime(res.time) : t("never")}</span></div>
-  </section>
   ${settingsCard()}
   ${groupOptions(all)}
   ${mapCard()}
@@ -587,11 +640,10 @@ function groupOptions(all: Row[]): string {
   const top = all.filter((r) => r.plan).slice(0, 3);
   if (!top.length) return "";
   const base = top[0].total;
-  return `<section class="card"><h2>${t("threeOptions")}</h2><div class="opts">${top.map((r, i) => `<div class="opt ${i === 0 ? "best" : ""}">
+  return `<section class="card" id="sec-flights"><h2>${t("threeOptions")}</h2><div class="opts">${top.map((r, i) => `<div class="opt ${i === 0 ? "best" : ""}">
     <div class="opt-head"><span class="opt-n">${i + 1}</span><span class="opt-tag">${t("stopoverIn", { city: esc(r.name) })}</span><b>${usd(r.total)}</b></div>
     ${i ? `<p class="muted small">${t("moreThan", { d: usd(r.total - base) })}</p>` : ""}
-    ${r.plan!.legs.filter((l) => l.offer).map((l) => `<div class="opt-leg"><span>${esc(legName(l))} · ${shortDate(l.offer!.depDate)}${l.offer!.depTime ? " " + l.offer!.depTime : ""} · ${esc(l.offer!.airlines.join("/"))} · ${l.offer!.stops ? t("stopsN", { n: l.offer!.stops }) : t("stops0")} · ${usd(l.offer!.totalUsd)}</span>
-      <button class="book" data-url="${esc(l.offer!.bookUrl)}">${t("book")}</button></div>`).join("")}</div>`).join("")}</div></section>`;
+    ${r.plan!.legs.filter((l) => l.offer).map((l) => flightRow(l.offer!, legName(l), true)).join("")}</div>`).join("")}</div></section>`;
 }
 
 /** Route map of the three best alternatives, one color each, with their totals and check time. */
@@ -1008,6 +1060,12 @@ function bind() {
     if (rDirect.checked) rStops.value = "0";
     else if (rStops.value === "0") rStops.value = "1";
   };
+  document.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) => (b.onclick = () => {
+    const id = b.dataset.go!;
+    if (id === "settings") (document.getElementById("settings") as HTMLDetailsElement | null)?.setAttribute("open", "");
+    const el = document.getElementById(id) ?? document.getElementById("sec-search");
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }));
   const tip = document.getElementById("tip");
   // A tip stays until the next tap elsewhere or a scroll (touch screens have no "leave").
   document.onpointerdown = (e) => { if (tip && !(e.target as Element).closest?.("[data-tip]")) tip.hidden = true; };

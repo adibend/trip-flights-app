@@ -44,7 +44,7 @@ for n in root.iter("node"):
     # exact text, or a container whose text starts with it (e.g. a <summary> with extra text)
     if (n.get("text") or "").strip() == sys.argv[2] or (n.get("text") or "").strip().startswith(sys.argv[2] + " "):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-        if y1 > 40 and y2 < h - 20 and y2 > y1:
+        if y1 > 40 and y2 < h - max(20, h // 7) and y2 > y1:  # keep clear of the bottom tab bar
             print((x1 + x2) // 2, (y1 + y2) // 2)
         break
 PY
