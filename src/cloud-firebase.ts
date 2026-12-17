@@ -1,0 +1,167 @@
+// Firebase implementation of Cloud. Loaded only when someone opens the account screen or is signed in.
+import { initializeApp } from "firebase/app";
+import {
+  GoogleAuthProvider, createUserWithEmailAndPassword, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged,
+  sendEmailVerification, sendPasswordResetEmail, signInWithCredential, signInWithEmailAndPassword, signOut, updateProfile,
+  type Auth, type User,
+} from "firebase/auth";
+import {
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, setDoc,
+  updateDoc, type Firestore,
+} from "firebase/firestore";
+import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
+import { isNative } from "./http";
+import { ADMIN_EMAIL, DEFAULT_AI_LIMIT, clampLimit, toProfile, type Cloud, type CloudError, type CloudTrip, type Profile, type Status } from "./cloud";
+
+// Public project identifiers (not secrets): access is controlled by firestore.rules.
+const FIREBASE = {
+  apiKey: "AIzaSyBxp8LBB8P0tiEniDcQ7BfbPJNyneZJVTU",
+  authDomain: "trip-flights.firebaseapp.com",
+  projectId: "trip-flights",
+  storageBucket: "trip-flights.firebasestorage.app",
+  messagingSenderId: "712862714690",
+  appId: "1:712862714690:android:516e8a89a9f8525c87d6db",
+};
+
+// ---------------------------------------------------------------- Firebase
+export class FirebaseCloud implements Cloud {
+  private auth: Auth;
+  private db: Firestore;
+  private user: User | null = null;
+  private status: Status = "pending";
+  private sent = new Map<string, string>(); // trip id -> last uploaded data
+  private unsub: (() => void) | null = null;
+
+  constructor(private build: number) {
+    const app = initializeApp(FIREBASE);
+    // indexedDB persistence keeps people signed in and avoids popup helpers that a WebView lacks.
+    this.auth = initializeAuth(app, { persistence: indexedDBLocalPersistence });
+    this.db = getFirestore(app);
+  }
+
+  watch(cb: (p: Profile | null) => void) {
+    onAuthStateChanged(this.auth, async (u) => {
+      this.unsub?.();
+      this.unsub = null;
+      this.user = u;
+      this.sent.clear();
+      if (!u) return cb(null);
+      try {
+        const ref = doc(this.db, "users", u.uid);
+        const email = (u.email ?? "").toLowerCase();
+        const snap = await getDoc(ref);
+        const now = new Date().toISOString();
+        if (!snap.exists()) {
+          await setDoc(ref, {
+            email, name: u.displayName ?? email.split("@")[0], status: email === ADMIN_EMAIL && u.emailVerified ? "active" : "pending",
+            verified: u.emailVerified, createdAt: now, lastSeen: now, build: this.build, aiDailyLimit: DEFAULT_AI_LIMIT,
+            aiDay: "", aiToday: 0, aiCalls: 0, aiTokens: 0, tripCount: 0,
+          });
+        } else {
+          await updateDoc(ref, { lastSeen: now, build: this.build, verified: u.emailVerified, email });
+          // The admin's own account becomes active once the email is verified.
+          if (email === ADMIN_EMAIL && u.emailVerified && snap.data()?.status !== "active") {
+            await u.getIdToken(true);
+            await updateDoc(ref, { status: "active" });
+          }
+        }
+        this.unsub = onSnapshot(ref, (s) => {
+          const p = toProfile(u.uid, s.data() ?? {});
+          p.verified = u.emailVerified;
+          this.status = p.status;
+          cb(p);
+        });
+      } catch (e) {
+        cb({ ...toProfile(u.uid, { email: u.email, name: u.displayName }), verified: u.emailVerified });
+        console.warn("profile", e);
+      }
+    });
+  }
+
+  async signIn(email: string, password: string) {
+    await signInWithEmailAndPassword(this.auth, email.trim(), password);
+  }
+  async signUp(email: string, password: string, name: string) {
+    const c = await createUserWithEmailAndPassword(this.auth, email.trim(), password);
+    if (name.trim()) await updateProfile(c.user, { displayName: name.trim() });
+    await sendEmailVerification(c.user).catch(() => undefined);
+  }
+  async signInGoogle() {
+    // Native Google account picker, then the same sign-in in the web SDK (skipNativeAuth).
+    if (!isNative()) throw new Error("Google sign-in works in the Android app");
+    const r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true });
+    const idToken = r.credential?.idToken;
+    if (!idToken) throw new Error("no Google token");
+    await signInWithCredential(this.auth, GoogleAuthProvider.credential(idToken));
+  }
+  async resetPassword(email: string) {
+    await sendPasswordResetEmail(this.auth, email.trim());
+  }
+  /** Re-reads the account, e.g. after the email link was clicked. */
+  async refresh() {
+    const u = this.auth.currentUser;
+    if (!u) return;
+    await u.reload();
+    await u.getIdToken(true);
+    this.user = u;
+  }
+  async resendVerification() {
+    if (this.auth.currentUser) await sendEmailVerification(this.auth.currentUser);
+  }
+  async signOut() {
+    await signOut(this.auth);
+    if (isNative()) await FirebaseAuthentication.signOut().catch(() => undefined);
+  }
+  async idToken() {
+    return this.auth.currentUser ? this.auth.currentUser.getIdToken() : null;
+  }
+
+  async syncTrips(trips: CloudTrip[]) {
+    const u = this.user;
+    if (!u || this.status !== "active") return;
+    const ids = new Set(trips.map((t) => t.id));
+    for (const t of trips) {
+      if (this.sent.get(t.id) === t.data) continue;
+      await setDoc(doc(this.db, "users", u.uid, "trips", t.id), t);
+      this.sent.set(t.id, t.data);
+    }
+    for (const id of Array.from(this.sent.keys())) {
+      if (ids.has(id)) continue;
+      await deleteDoc(doc(this.db, "users", u.uid, "trips", id)).catch(() => undefined);
+      this.sent.delete(id);
+    }
+    await updateDoc(doc(this.db, "users", u.uid), { tripCount: trips.length }).catch(() => undefined);
+  }
+  async myTrips() {
+    const u = this.user;
+    if (!u) return [];
+    const list = await this.userTrips(u.uid);
+    list.forEach((t) => this.sent.set(t.id, t.data));
+    return list;
+  }
+  reportError(where: string, message: string) {
+    const u = this.user;
+    if (!u) return;
+    addDoc(collection(this.db, "users", u.uid, "errors"), { time: new Date().toISOString(), build: this.build, where, message: message.slice(0, 500) })
+      .catch(() => undefined);
+  }
+
+  async listUsers() {
+    const s = await getDocs(collection(this.db, "users"));
+    return s.docs.map((d) => toProfile(d.id, d.data())).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
+  }
+  async updateUser(uid: string, patch: Partial<Pick<Profile, "status" | "aiDailyLimit">>) {
+    const p: Record<string, unknown> = { ...patch };
+    if (p.aiDailyLimit != null) p.aiDailyLimit = clampLimit(Number(p.aiDailyLimit));
+    await updateDoc(doc(this.db, "users", uid), p);
+  }
+  async userTrips(uid: string) {
+    const s = await getDocs(collection(this.db, "users", uid, "trips"));
+    return s.docs.map((d) => d.data() as CloudTrip).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  async userErrors(uid: string) {
+    const s = await getDocs(query(collection(this.db, "users", uid, "errors"), orderBy("time", "desc"), limit(10)));
+    return s.docs.map((d) => d.data() as CloudError);
+  }
+}
+

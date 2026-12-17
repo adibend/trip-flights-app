@@ -16,7 +16,8 @@ import type { Offer } from "./types";
 import { compareUrls } from "./links";
 import { isNative, nativeHttp } from "./http";
 import { draftTrip } from "./assistant";
-import { AI_PROVIDERS, AiError, DEFAULT_AI, suggestHubs, type AiConfig, type AiProvider, type AiRun } from "./ai";
+import { AiError, proxyConfig, suggestHubs, type AiConfig, type AiRun } from "./ai";
+import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, FakeCloud, authMessage, today as todayIso, type Cloud, type CloudError, type CloudTrip, type Profile } from "./cloud";
 import { DEFAULT_RULES, DEFAULT_SOURCES, type Rules, type Sources } from "./search";
 import { daysUntil, historyChart, lastChange, shareText, sparkline, type HistoryPoint } from "./extras";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -63,10 +64,16 @@ interface State {
   tracking: Tracking;
   toast: string;
   update: UpdateInfo | null;
-  ai: AiConfig;
+  profile: Profile | null;
+  accountOpen: boolean;
+  authMode: "signin" | "signup";
+  authBusy: boolean;
+  authError: string;
+  authNote: string;
+  screen: "main" | "admin";
+  admin: { users: Profile[]; loading: boolean; error: string; open: Record<string, { trips: CloudTrip[]; errors: CloudError[] } | "loading"> };
   aiBusy: boolean;
   aiError: string;
-  aiOpen: boolean; // AI settings expanded (kept across re-renders)
   askText: string;
   askBusy: boolean;
   askError: string;
@@ -143,10 +150,16 @@ const state: State = {
   draftKind: null,
   draftMulti: null,
   tracking: { ...defaultTracking(), ...store.get<Partial<Tracking>>("tracking", {}) },
-  ai: { ...DEFAULT_AI, ...store.get<Partial<AiConfig>>("ai", {}) },
+  profile: null,
+  accountOpen: false,
+  authMode: "signin",
+  authBusy: false,
+  authError: "",
+  authNote: "",
+  screen: "main",
+  admin: { users: [], loading: false, error: "", open: {} },
   aiBusy: false,
   aiError: "",
-  aiOpen: false,
   askText: "",
   askBusy: false,
   askError: "",
@@ -173,6 +186,71 @@ function persist() {
   store.set("activeTrip", state.activeId);
   store.set("tracking", state.tracking);
   scheduleSync();
+  scheduleCloud();
+}
+
+// ---------------------------------------------------------------- account & cloud
+/** Address of the shared AI server (worker/ai.js); set by the build once the Cloudflare secrets exist. */
+const AI_URL: string = import.meta.env.VITE_AI_URL || (localStorage.getItem("tripflights.workbench") === "1" ? "https://ai.workbench.test" : "");
+let cloudInstance: Cloud | null = null;
+/** Firebase is loaded on first use, so the app starts just as fast for people who never sign in. */
+async function cloud(): Promise<Cloud> {
+  if (cloudInstance) return cloudInstance;
+  if (localStorage.getItem("tripflights.workbench") === "1") {
+    cloudInstance = new FakeCloud(BUILD);
+    (window as unknown as { __fakeCloud: FakeCloud }).__fakeCloud = cloudInstance as FakeCloud;
+  } else {
+    const { FirebaseCloud } = await import("./cloud-firebase");
+    cloudInstance = new FirebaseCloud(BUILD);
+  }
+  return cloudInstance;
+}
+const isAdmin = () => !!state.profile && state.profile.email === ADMIN_EMAIL && (state.profile.status === "active" || state.profile.verified);
+const adminScreen = () => state.screen === "admin" && isAdmin();
+const canAi = () => !!AI_URL && !!state.profile && (state.profile.status === "active" || isAdmin());
+
+const tripForCloud = (x: Trip): CloudTrip => ({
+  id: x.id, name: x.name || defaultName(x), kind: x.kind, updatedAt: new Date().toISOString(), lowest: x.lowest ?? null,
+  data: JSON.stringify({ ...x, history: x.history.slice(-30) }),
+});
+let cloudTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleCloud() {
+  if (!state.profile || state.profile.status !== "active") return;
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(() => void cloud().then((c) => c.syncTrips(state.trips.map(tripForCloud))).catch((e) => console.warn("sync", e)), 2000);
+}
+let pulled = "";
+/** After signing in on a new phone: bring back trips saved to the account. */
+async function pullCloudTrips() {
+  const p = state.profile;
+  if (!p || pulled === p.uid) return;
+  pulled = p.uid;
+  const remote = await (await cloud()).myTrips().catch(() => [] as CloudTrip[]);
+  let added = 0;
+  for (const r of remote) {
+    if (state.trips.some((x) => x.id === r.id)) continue;
+    try {
+      const x = JSON.parse(r.data) as Trip;
+      if (x.kind !== "simple" && x.kind !== "group") continue;
+      state.trips.push({ ...newTrip(x.kind), ...x, id: r.id, x: { ...defaultTripExtras(), ...x.x } });
+      added++;
+    } catch { /* skip a damaged trip */ }
+  }
+  if (added) flash(t("cloudPulled", { n: String(added) }));
+  persist();
+}
+function report(where: string, e: unknown) {
+  const msg = e instanceof Error ? e.message : String(e);
+  void cloud().then((c) => c.reportError(where, msg)).catch(() => undefined);
+}
+window.addEventListener("error", (e) => state.profile && report("app", e.message));
+window.addEventListener("unhandledrejection", (e) => state.profile && report("app", e.reason));
+
+async function aiConfig(): Promise<AiConfig> {
+  if (!AI_URL) throw new AiError("notConfigured");
+  const token = await (await cloud()).idToken();
+  if (!token) throw new AiError("signedOut");
+  return proxyConfig(AI_URL, token);
 }
 
 // ---------------------------------------------------------------- helpers
@@ -268,7 +346,8 @@ function tabBar(): string {
     ["sec-hotels", t("navHotels"), "M3 19V6M3 14h18v5M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11.5a1.5 1.5 0 1 0 0-.01"],
     ["sec-alerts", t("navAlerts"), "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"],
   ];
-  return `<nav class="tabbar">${tabs.map(([id, label, d]) => `<button data-go="${id}">${icon(d)}<span>${label}</span></button>`).join("")}</nav>`;
+  if (isAdmin()) tabs.push(["admin", t("navAdmin"), "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4"]);
+  return `<nav class="tabbar" style="grid-template-columns: repeat(${tabs.length}, 1fr)">${tabs.map(([id, label, d]) => `<button data-go="${id}">${icon(d)}<span>${label}</span></button>`).join("")}</nav>`;
 }
 
 // ---------------------------------------------------------------- render
@@ -283,10 +362,13 @@ function render() {
       </select>
       <button class="ghost" id="trip-new" aria-label="${t("newTrip")}">+<span class="lbl"> ${t("newTrip")}</span></button>
       <select id="cur" aria-label="${t("currency")}">${CURRENCIES.map((c) => `<option ${c === getCurrency() ? "selected" : ""}>${c}</option>`).join("")}</select><button class="ghost lang" id="lang">${getLang() === "he" ? "EN" : "עב"}</button>
+      <button class="avatar ${state.profile ? "in" : ""}" id="acct" aria-label="${t("account")}">${state.profile ? esc((state.profile.name || state.profile.email).slice(0, 1).toUpperCase()) : `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>`}</button>
     </div>
-    ${boardingPass()}
+    ${adminScreen() ? "" : boardingPass()}
   </header>
 
+  ${state.accountOpen ? accountCard() : ""}
+  ${adminScreen() ? adminView() : `
   ${assistantCard()}
   ${state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.build })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : ""}
   ${rateLine()}
@@ -308,6 +390,7 @@ function render() {
   <p class="muted small">${t("note")}</p>
   <p class="muted small">v1.0.${BUILD} · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>
   ${placeDatalist()}
+`}
   ${progressHtml(true)}
   ${tabBar()}
   <div class="tip" id="tip" hidden></div>
@@ -864,24 +947,154 @@ function aiOutcome(code: string): string {
   return t("aiNotPriced");
 }
 
-function aiSettingsHtml(): string {
-  const c = state.ai;
-  const opts = (Object.keys(AI_PROVIDERS) as (keyof typeof AI_PROVIDERS)[]).map((k) => `<option value="${k}" ${c.provider === k ? "selected" : ""}>${AI_PROVIDERS[k].name}</option>`).join("")
-    + `<option value="custom" ${c.provider === "custom" ? "selected" : ""}>${t("aiCustom")}</option>`;
-  const keyUrl = c.provider === "custom" ? "" : AI_PROVIDERS[c.provider].keyUrl;
-  return `<details id="ai-settings" ${state.aiOpen ? "open" : ""}><summary><span>${t("aiSettings")}</span><span class="muted small">${c.key ? esc(c.provider === "custom" ? c.model : AI_PROVIDERS[c.provider].name) : t("aiNoKey")}</span></summary>
-    <div class="form">
-      <label class="field"><span>${t("aiProvider")}</span><select id="ai-provider">${opts}</select></label>
-      <label class="field"><span>${t("aiModel")}</span><input type="text" id="ai-model" value="${esc(c.model)}" autocomplete="off" spellcheck="false"></label>
-      ${c.provider === "custom" ? `<label class="field wide"><span>${t("aiBaseUrl")}</span><input type="url" id="ai-base" value="${esc(c.baseUrl)}" placeholder="https://…/v1"></label>` : ""}
-      <label class="field wide"><span>${t("aiKey")}</span><input type="password" id="ai-key" value="${esc(c.key)}" autocomplete="off" placeholder="${c.provider === "xai" ? "xai-…" : c.provider === "groq" ? "gsk_…" : ""}"></label>
+// ---------------------------------------------------------------- account screen
+function accountCard(): string {
+  const p = state.profile;
+  const err = state.authError ? `<p class="error">${esc(state.authError)}</p>` : "";
+  const note = state.authNote ? `<p class="ok small">${esc(state.authNote)}</p>` : "";
+  if (!p) {
+    const up = state.authMode === "signup";
+    return `<section class="card acct-card" id="sec-account">
+      <div class="row-head"><h2>${up ? t("createAccount") : t("signIn")}</h2><button class="link" id="acct-close">${t("close")}</button></div>
+      <p class="muted small">${t("acctWhy")}</p>
+      <button class="google" id="au-google" ${state.authBusy ? "disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.3a12 12 0 0 0 0 10.8z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>${t("withGoogle")}</button>
+      <p class="or"><span>${t("or")}</span></p>
+      <div class="form">
+        ${up ? `<label class="field wide"><span>${t("yourName")}</span><input type="text" id="au-name" autocomplete="name"></label>` : ""}
+        <label class="field wide"><span>${t("email")}</span><input type="email" id="au-email" autocomplete="email" inputmode="email"></label>
+        <label class="field wide"><span>${t("password")}</span><input type="password" id="au-pass" autocomplete="${up ? "new-password" : "current-password"}"></label>
+      </div>
+      ${err}${note}
+      <button class="primary" id="au-go" ${state.authBusy ? "disabled" : ""}>${state.authBusy ? t("wait") : up ? t("createAccount") : t("signIn")}</button>
+      <div class="form-actions wrap">
+        <button class="link" id="au-mode">${up ? t("haveAccount") : t("noAccount")}</button>
+        ${up ? "" : `<button class="link" id="au-forgot">${t("forgot")}</button>`}
+      </div>
+    </section>`;
+  }
+  const status = isAdmin() ? t("acctAdmin") : p.status === "active" ? t("acctActive") : p.status === "blocked" ? t("acctBlocked") : t("acctPending");
+  return `<section class="card acct-card" id="sec-account">
+    <div class="row-head"><h2>${t("account")}</h2><button class="link" id="acct-close">${t("close")}</button></div>
+    <div class="acct-who"><span class="avatar in big">${esc((p.name || p.email).slice(0, 1).toUpperCase())}</span><div><b>${esc(p.name || p.email)}</b><p class="muted small">${esc(p.email)}</p></div></div>
+    <p class="chip ${p.status}">${status}</p>
+    ${!p.verified ? `<p class="muted small">${t("verifyNote")}</p><div class="form-actions wrap"><button class="link" id="au-verify">${t("verifyResend")}</button><button class="link" id="au-refresh">${t("verifyDone")}</button></div>` : ""}
+    ${aiLeft()}
+    ${err}${note}
+    <div class="form-actions wrap">
+      ${isAdmin() ? `<button class="primary slim" id="go-admin">${t("adminOpen")}</button>` : ""}
+      <button class="link" id="au-out">${t("signOut")}</button>
     </div>
-    <p class="muted small">${t("aiKeyNote")}</p>
-    <div class="form-actions wrap"><button class="primary slim" id="ai-save">${t("aiSaveKey")}</button>${keyUrl ? `<button class="link" data-url="${esc(keyUrl)}">${t(c.provider === "groq" ? "aiGetFreeKey" : "aiGetKey")}</button>` : ""}</div></details>`;
+  </section>`;
 }
 
+// ---------------------------------------------------------------- admin dashboard
+function adminView(): string {
+  const a = state.admin;
+  const users = [...a.users].sort((x, y) => (x.status === "pending" ? -1 : 0) - (y.status === "pending" ? -1 : 0) || y.lastSeen.localeCompare(x.lastSeen));
+  const day = todayIso();
+  const aiToday = users.reduce((n, u) => n + (u.aiDay === day ? u.aiToday : 0), 0);
+  const aiAll = users.reduce((n, u) => n + u.aiCalls, 0);
+  const count = (st: string) => users.filter((u) => u.status === st).length;
+  const kpi = (label: string, value: string | number) => `<div class="akpi"><span>${label}</span><b>${value}</b></div>`;
+  const ago = (iso: string) => (iso ? fmtTime(iso) : "—");
+  const userCard = (u: Profile) => {
+    const open = a.open[u.uid];
+    const behind = u.build && u.build < BUILD ? `<span class="warn">${t("adminBehind", { n: String(u.build) })}</span>` : u.build ? t("adminUpToDate", { n: String(u.build) }) : "—";
+    const usedToday = u.aiDay === day ? u.aiToday : 0;
+    const extra = open === "loading" ? `<p class="muted small">${t("wait")}</p>` : open ? `
+      <h3>${t("adminTrips")} (${open.trips.length})</h3>
+      ${open.trips.length ? `<ul class="admin-list">${open.trips.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted small">${x.kind === "group" ? t("kindGroup") : t("kindSimple")} · ${x.lowest != null ? usd(x.lowest) : "—"} · ${ago(x.updatedAt)}</span></li>`).join("")}</ul>` : `<p class="muted small">${t("adminNoTrips")}</p>`}
+      <h3>${t("adminErrors")} (${open.errors.length})</h3>
+      ${open.errors.length ? `<ul class="admin-list">${open.errors.map((x) => `<li><span class="muted small">${ago(x.time)} · ${t("build")} ${x.build} · ${esc(x.where)}</span><br>${esc(x.message)}</li>`).join("")}</ul>` : `<p class="muted small">${t("adminNoErrors")}</p>`}` : "";
+    return `<div class="admin-user ${u.status}">
+      <div class="row-head"><div><b>${esc(u.name || u.email)}</b>${u.email === ADMIN_EMAIL ? ` <span class="ai-badge">admin</span>` : ""}<p class="muted small">${esc(u.email)}</p></div><span class="chip ${u.status}">${t(("st_" + u.status) as "st_active")}</span></div>
+      <div class="admin-facts">
+        <span>${t("adminSeen")}: ${ago(u.lastSeen)}</span><span>${behind}</span>
+        <span>${t("adminTripsN", { n: String(u.tripCount) })}</span>
+        <span>${t("adminAi", { today: String(usedToday), limit: String(u.aiDailyLimit), total: String(u.aiCalls) })}</span>
+      </div>
+      ${u.email === ADMIN_EMAIL ? "" : `<div class="admin-actions">
+        ${u.status !== "active" ? `<button class="book" data-ustatus="${u.uid}" data-to="active">${u.status === "blocked" ? t("adminUnblock") : t("adminApprove")}</button>` : ""}
+        ${u.status !== "blocked" ? `<button class="link danger" data-ustatus="${u.uid}" data-to="blocked">${t("adminBlock")}</button>` : ""}
+        <label class="limit">${t("adminLimit")} <input type="number" min="${AI_LIMIT_MIN}" max="${AI_LIMIT_MAX}" step="5" value="${u.aiDailyLimit}" data-ulimit="${u.uid}"></label>
+      </div>`}
+      <button class="link" data-uopen="${u.uid}">${open ? t("adminHide") : t("adminDetails")}</button>
+      ${extra}
+    </div>`;
+  };
+  return `<section class="card admin" id="sec-admin">
+    <div class="row-head"><h2>${t("adminTitle")}</h2><div class="form-actions wrap"><button class="link" id="admin-refresh">${t("refresh")}</button><button class="link" id="admin-close">${t("adminBack")}</button></div></div>
+    <div class="akpis">${kpi(t("adminUsers"), users.length)}${kpi(t("st_pending"), count("pending"))}${kpi(t("st_active"), count("active"))}${kpi(t("st_blocked"), count("blocked"))}${kpi(t("adminAiToday"), aiToday)}${kpi(t("adminAiAll"), aiAll)}</div>
+    <p class="muted small">${t("adminFree", { n: String(aiToday) })}</p>
+    ${a.error ? `<p class="error">${esc(a.error)}</p>` : ""}
+    ${a.loading && !users.length ? `<p class="muted">${t("wait")}</p>` : users.map(userCard).join("")}
+  </section>`;
+}
+
+async function loadAdmin() {
+  state.admin.loading = true;
+  state.admin.error = "";
+  render();
+  try {
+    state.admin.users = await (await cloud()).listUsers();
+  } catch (e) {
+    state.admin.error = t("adminLoadFailed", { detail: e instanceof Error ? e.message.slice(0, 100) : String(e) });
+  }
+  state.admin.loading = false;
+  render();
+}
+
+async function authAction(fn: (c: Cloud) => Promise<void>, note = "") {
+  state.authBusy = true;
+  state.authError = "";
+  state.authNote = "";
+  render();
+  try {
+    await fn(await cloud());
+    state.authNote = note;
+  } catch (e) {
+    state.authError = t(authMessage(e) as "authFailed");
+  }
+  state.authBusy = false;
+  render();
+}
+
+let watching = false;
+/** Starts following the sign-in state (Firebase loads here). */
+async function startAccount() {
+  if (watching) return;
+  watching = true;
+  (await cloud()).watch((p) => {
+    const was = state.profile;
+    state.profile = p;
+    store.set("signedIn", !!p);
+    if (!p) {
+      pulled = "";
+      if (state.screen === "admin") state.screen = "main";
+    }
+    if (p && (p.status === "active" || isAdmin())) void pullCloudTrips().then(() => scheduleCloud());
+    if (p && !was) state.accountOpen = false;
+    render();
+  });
+}
+
+/** Why the AI can't be used right now, with the button that fixes it. Empty when it can. */
+function aiGate(): string {
+  const p = state.profile;
+  if (!AI_URL) return `<p class="muted small">${t("aiNotReady")}</p>`;
+  if (!p) return `<p class="muted small">${t("aiSignIn")}</p><button class="link" data-open-account>${t("signIn")}</button>`;
+  if (p.status === "blocked") return `<p class="error">${t("acctBlocked")}</p>`;
+  if (p.status !== "active" && !isAdmin()) return `<p class="muted small">${t("acctPending")}</p>`;
+  return "";
+}
+const aiLeft = () => {
+  const p = state.profile;
+  if (!p || !canAi()) return "";
+  const used = p.aiDay === todayIso() ? p.aiToday : 0;
+  return `<p class="muted small">${t("aiLeft", { n: String(Math.max(0, p.aiDailyLimit - used)), limit: String(p.aiDailyLimit) })}</p>`;
+};
+
 function aiCard(): string {
-  const c = state.ai;
   const run = aiRunOf();
   const list = run ? `<p class="small"><b>${esc(run.note || t("aiSuggested"))}</b></p>
     <ul class="ai-list">${run.suggestions.map((sg) => `<li><div class="row-head"><b>${esc(place(sg.code))} <small class="muted">${sg.code}</small></b><span class="ai-out">${esc(aiOutcome(sg.code))}</span></div><p class="muted small">${esc(sg.why)}</p></li>`).join("")}</ul>
@@ -891,8 +1104,8 @@ function aiCard(): string {
     <div class="row-head"><h2>${t("aiTitle")}</h2>${codeList(M().aiHubs ?? "").length ? `<button class="link" id="ai-clear">${t("aiClear")}</button>` : ""}</div>
     ${list}
     ${state.aiError ? `<p class="error">${esc(state.aiError)}</p>` : ""}
-    ${c.key ? "" : `<p class="muted small">${t("aiKeyWhere")}</p>`}
-    <button class="primary" id="ai-go" ${state.aiBusy || state.busy || !c.key ? "disabled" : ""}>${state.aiBusy ? t("aiAsking") : run ? t("aiAgain") : t("aiGo")}</button>
+    ${aiGate() || aiLeft()}
+    <button class="primary" id="ai-go" ${state.aiBusy || state.busy || !canAi() ? "disabled" : ""}>${state.aiBusy ? t("aiAsking") : run ? t("aiAgain") : t("aiGo")}</button>
   </section>`;
 }
 
@@ -904,9 +1117,8 @@ function assistantCard(): string {
     <textarea id="ask-text" rows="3" dir="auto" placeholder="${esc(t("askHint"))}">${esc(state.askText)}</textarea>
     ${state.askError ? `<p class="error">${esc(state.askError)}</p>` : ""}
     ${n ? `<div class="ask-note"><p><b>${esc(t("askDone"))}</b></p>${n.summary ? `<p dir="auto">${esc(n.summary)}</p>` : ""}${n.questions.length ? `<p class="small muted">${t("askCheck")}</p><ul>${n.questions.map((q) => `<li dir="auto">${esc(q)}</li>`).join("")}</ul>` : ""}</div>` : ""}
-    ${state.ai.key ? "" : `<p class="muted small">${t("askNeedsKey")}</p>`}
-    <button class="primary" id="ask-go" ${state.askBusy || !state.ai.key ? "disabled" : ""}>${state.askBusy ? t("askBusy") : t("askGo")}</button>
-    ${aiSettingsHtml()}
+    ${aiGate() || aiLeft()}
+    <button class="primary" id="ask-go" ${state.askBusy || !canAi() || !state.askText.trim() ? "disabled" : ""}>${state.askBusy ? t("askBusy") : t("askGo")}</button>
   </section>`;
 }
 
@@ -918,7 +1130,7 @@ async function runAssistant() {
   state.askNote = null;
   render();
   try {
-    const d = await draftTrip(nativeHttp, state.ai, text);
+    const d = await draftTrip(nativeHttp, await aiConfig(), text);
     const tr = newTrip(d.kind);
     tr.name = d.name;
     tr.simple = d.simple;
@@ -937,25 +1149,12 @@ async function runAssistant() {
   } catch (e) {
     const k = e instanceof AiError ? e.kind : "http";
     state.askError = t(("aiErr_" + k) as "aiErr_http", { detail: e instanceof Error ? e.message.slice(0, 120) : String(e) });
-    if (k === "badKey" || k === "noKey") state.aiOpen = true;
+    if (k === "http" || k === "badAnswer") report("ai-plan", e);
   } finally {
     state.askBusy = false;
     render();
     if (state.askNote) document.getElementById("settings")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
-}
-
-function readAiSettings() {
-  const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? "";
-  const provider = (v("ai-provider") || state.ai.provider) as AiProvider;
-  const changed = provider !== state.ai.provider;
-  state.ai = {
-    provider,
-    key: v("ai-key").trim(),
-    model: changed && provider !== "custom" ? AI_PROVIDERS[provider].model : v("ai-model").trim() || state.ai.model,
-    baseUrl: v("ai-base").trim() || state.ai.baseUrl,
-  };
-  store.set("ai", state.ai);
 }
 
 async function runAi() {
@@ -964,7 +1163,7 @@ async function runAi() {
   state.aiError = "";
   render();
   try {
-    const run = await suggestHubs(nativeHttp, state.ai, tr.multi, tr.rules, tr.multiSaved ?? null);
+    const run = await suggestHubs(nativeHttp, await aiConfig(), tr.multi, tr.rules, tr.multiSaved ?? null);
     (tr.x as TripExtras & { ai?: AiRun | null }).ai = run;
     if (run.suggestions.length) {
       tr.multi = { ...tr.multi, aiHubs: [...new Set([...codeList(tr.multi.aiHubs ?? ""), ...run.suggestions.map((sg) => sg.code)])].join(",") };
@@ -978,7 +1177,7 @@ async function runAi() {
   } catch (e) {
     const k = e instanceof AiError ? e.kind : "http";
     state.aiError = t(("aiErr_" + k) as "aiErr_http", { detail: e instanceof Error ? e.message.slice(0, 120) : String(e) });
-    if (k === "badKey" || k === "noKey") state.aiOpen = true;
+    if (k === "http" || k === "badAnswer") report("ai-routes", e);
     state.aiBusy = false;
     render();
   }
@@ -1246,30 +1445,68 @@ function bind() {
     if (rDirect.checked) rStops.value = "0";
     else if (rStops.value === "0") rStops.value = "1";
   };
-  const aiSave = document.getElementById("ai-save");
-  if (aiSave) aiSave.onclick = () => {
-    readAiSettings();
-    state.aiError = "";
-    state.aiOpen = false;
-    flash(t("aiSaved"));
+  const on = (id: string, fn: () => void) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  const val = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? "";
+  on("acct", () => {
+    state.accountOpen = !state.accountOpen;
+    state.authError = "";
+    state.authNote = "";
     render();
-  };
-  const aiProv = document.getElementById("ai-provider") as HTMLSelectElement | null;
-  if (aiProv) aiProv.onchange = () => {
-    readAiSettings();
+    if (state.accountOpen) { void startAccount(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  });
+  document.querySelectorAll<HTMLElement>("[data-open-account]").forEach((el) => (el.onclick = () => {
+    state.accountOpen = true;
+    void startAccount();
     render();
-    (document.getElementById("ai-settings") as HTMLDetailsElement | null)?.setAttribute("open", "");
-  };
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }));
+  on("acct-close", () => { state.accountOpen = false; render(); });
+  on("au-mode", () => { state.authMode = state.authMode === "signin" ? "signup" : "signin"; state.authError = ""; render(); });
+  on("au-go", () => {
+    const email = val("au-email"), pass = val("au-pass"), name = val("au-name");
+    if (!email || !pass) { state.authError = t("authMissing"); render(); return; }
+    void authAction((c) => (state.authMode === "signup" ? c.signUp(email, pass, name) : c.signIn(email, pass)), state.authMode === "signup" ? t("verifySent") : "");
+  });
+  on("au-google", () => void authAction((c) => c.signInGoogle()));
+  on("au-forgot", () => {
+    const email = val("au-email");
+    if (!email) { state.authError = t("authNeedEmail"); render(); return; }
+    void authAction((c) => c.resetPassword(email), t("resetSent"));
+  });
+  on("au-verify", () => void authAction((c) => c.resendVerification(), t("verifySent")));
+  on("au-refresh", () => void authAction(async (c) => { await c.refresh(); watching = false; await startAccount(); }));
+  on("au-out", () => void authAction((c) => c.signOut()).then(() => { state.accountOpen = false; render(); }));
+  on("go-admin", () => { state.screen = "admin"; state.accountOpen = false; void loadAdmin(); });
+  on("admin-close", () => { state.screen = "main"; render(); });
+  on("admin-refresh", () => void loadAdmin());
+  document.querySelectorAll<HTMLButtonElement>("[data-ustatus]").forEach((b) => (b.onclick = async () => {
+    await (await cloud()).updateUser(b.dataset.ustatus!, { status: b.dataset.to as "active" | "blocked" });
+    flash(b.dataset.to === "active" ? t("adminApproved") : t("adminBlocked"));
+    await loadAdmin();
+  }));
+  document.querySelectorAll<HTMLInputElement>("[data-ulimit]").forEach((inp) => (inp.onchange = async () => {
+    await (await cloud()).updateUser(inp.dataset.ulimit!, { aiDailyLimit: Number(inp.value) });
+    flash(t("adminLimitSaved"));
+    await loadAdmin();
+  }));
+  document.querySelectorAll<HTMLButtonElement>("[data-uopen]").forEach((b) => (b.onclick = async () => {
+    const uid = b.dataset.uopen!;
+    if (state.admin.open[uid]) { delete state.admin.open[uid]; render(); return; }
+    state.admin.open[uid] = "loading";
+    render();
+    const c = await cloud();
+    const [trips, errors] = await Promise.all([c.userTrips(uid).catch(() => []), c.userErrors(uid).catch(() => [])]);
+    state.admin.open[uid] = { trips, errors };
+    render();
+  }));
   const askText = document.getElementById("ask-text") as HTMLTextAreaElement | null;
   if (askText) askText.oninput = () => {
     state.askText = askText.value;
     const btn = document.getElementById("ask-go") as HTMLButtonElement | null;
-    if (btn) btn.disabled = state.askBusy || !state.ai.key || !askText.value.trim();
+    if (btn) btn.disabled = state.askBusy || !canAi() || !askText.value.trim();
   };
   const askGo = document.getElementById("ask-go");
   if (askGo) askGo.onclick = () => void runAssistant();
-  const aiDet = document.getElementById("ai-settings") as HTMLDetailsElement | null;
-  if (aiDet) aiDet.ontoggle = () => (state.aiOpen = aiDet.open);
   const aiGo = document.getElementById("ai-go");
   if (aiGo) aiGo.onclick = () => void runAi();
   const aiClear = document.getElementById("ai-clear");
@@ -1282,6 +1519,16 @@ function bind() {
   };
   document.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.go!;
+    if (id === "admin") {
+      state.screen = "admin";
+      void loadAdmin();
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    if (state.screen === "admin") {
+      state.screen = "main";
+      render();
+    }
     if (id === "settings") (document.getElementById("settings") as HTMLDetailsElement | null)?.setAttribute("open", "");
     const el = document.getElementById(id) ?? document.getElementById("sec-search");
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1425,6 +1672,7 @@ async function runSearch() {
   } finally {
     state.busy = false;
     state.prog = null;
+    if (/failed|refused|blocked/i.test(state.log.join(" "))) report("search", state.log.filter((l) => /failed|refused|blocked/i.test(l)).join(" | "));
     render();
   }
 }
@@ -1646,6 +1894,7 @@ async function loadRates() {
 }
 
 persist();
+if (store.get<boolean>("signedIn", false) || localStorage.getItem("tripflights.workbench") === "1") void startAccount();
 void loadRates();
 void checkForUpdate().then((u) => {
   state.update = u;

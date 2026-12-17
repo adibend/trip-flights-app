@@ -13,6 +13,12 @@
       "repeat": true,
       "interval": 15,
       "autoStart": true
+    },
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": [
+        "google.com"
+      ]
     }
   }
 }

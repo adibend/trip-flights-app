@@ -139,24 +139,31 @@ await ctx.route("**/*", async (route) => {
   if (url.includes("be.wizzair.com") && url.includes("timetableV2")) { calls.wizz++; return json(wizz(JSON.parse(route.request().postData()))); }
   if (url.includes("wizzair.com")) return route.fulfill({ status: 200, headers: cors, body: "<html>be.wizzair.com/29.14.0/Api</html>" });
   if (url.includes("ryanair.com/api/farfnd")) { calls.ryanair++; const r = ryanair(url); return r ? json(r) : json({ message: "no route" }, 404); }
-  if (url.includes("api.x.ai/v1/chat/completions") || url.includes("api.groq.com/openai/v1/chat/completions")) {
+  if (url.startsWith("https://ai.workbench.test/chat")) {
+    // Stand-in for worker/ai.js: checks the account in the app's fake cloud, counts the request.
     const auth = route.request().headers()["authorization"] || "";
     const body = JSON.parse(route.request().postData() || "{}");
     aiCalls.push({ auth, body });
-    if (auth !== "Bearer xai-workbench") return json({ error: { message: "Invalid API Key" } }, 401);
+    const uid = auth.replace("Bearer fake-token-", "");
+    const u = await page.evaluate((id) => { const x = window.__fakeCloud?.users.get(id); return x && { status: x.status, email: x.email, left: x.aiDailyLimit - (x.aiDay === new Date().toISOString().slice(0, 10) ? x.aiToday : 0) }; }, uid);
+    if (!u) return json({ error: "signed_out" }, 401);
+    if (u.email !== "adibend@gmail.com" && u.status !== "active") return json({ error: u.status === "blocked" ? "blocked" : "not_approved" }, 403);
+    if (u.left <= 0) return json({ error: "daily_limit", limit: 0 }, 429);
+    await page.evaluate((id) => window.__fakeCloud.countAi(id, 1200), uid);
+    let content;
     if (/turn a traveller's request/.test(body.messages[0].content)) {
       // Trip assistant: answer like the model would for the sister's request (in Hebrew).
-      const content = JSON.stringify({ kind: "simple", name: "אחותי לוורשה", simple: { from: "TLV", to: "WAW", departFrom: "2027-02-10", departTo: "2027-02-10", oneWay: false, returnFrom: "2027-02-14", returnTo: "2027-02-14", pax: 2 },
+      content = JSON.stringify({ kind: "simple", name: "אחותי לוורשה", simple: { from: "TLV", to: "WAW", departFrom: "2027-02-10", departTo: "2027-02-10", oneWay: false, returnFrom: "2027-02-14", returnTo: "2027-02-14", pax: 2 },
         directOnly: true, summary: "טיסה ישירה מתל אביב לוורשה, 10-14 בפברואר 2027, לשני אנשים.", questions: ["האם גם נמל מודלין (WMI) מתאים?"] });
-      return json({ choices: [{ message: { role: "assistant", content } }] });
+    } else {
+      content = JSON.stringify({ note: "Sibiu and Iasi have nonstop Wizz flights from Tel Aviv and London.", suggestions: [
+        { code: "SBZ", city: "Sibiu", why: "Wizz flies TLV-SBZ and LTN-SBZ; 2.5 hours by road or a short hop to Cluj" },
+        { code: "IAS", city: "Iasi", why: "Wizz base with flights from Tel Aviv and London" },
+        { code: "OTP", city: "Bucharest", why: "already tried" },
+        { code: "XQQ", city: "Nowhere", why: "invented" },
+      ] });
     }
-    const content = JSON.stringify({ note: "Sibiu and Iasi have nonstop Wizz flights from Tel Aviv and London.", suggestions: [
-      { code: "SBZ", city: "Sibiu", why: "Wizz flies TLV-SBZ and LTN-SBZ; 2.5 hours by road or a short hop to Cluj" },
-      { code: "IAS", city: "Iasi", why: "Wizz base with flights from Tel Aviv and London" },
-      { code: "OTP", city: "Bucharest", why: "already tried" },
-      { code: "XQQ", city: "Nowhere", why: "invented" },
-    ] });
-    return json({ choices: [{ message: { role: "assistant", content } }] });
+    return json({ choices: [{ message: { role: "assistant", content } }], model: "openai/gpt-oss-120b", remaining: u.left - 1 });
   }
   if (url.includes("frankfurter")) { calls.fx++; return json(fx(url)); }
   if (url.includes("version.json")) return json({ build: 0 });
@@ -372,31 +379,78 @@ await step("Checkboxes sit next to their labels", async () => {
   const stops = page.locator("#r-stops");
   expect(await stops.isDisabled(), "max stops editable while direct-only is on");
 });
-await step("Smart routes (AI): no key yet - asks for one", async () => {
-  const card = page.locator("#sec-ai");
-  await card.scrollIntoViewIfNeeded();
-  expect(await page.locator("#ai-go").isDisabled(), "AI button enabled without a key");
-  expect(/add your Grok/.test(await page.locator("#sec-ask").innerText()), "no hint to add a key");
-  await page.locator("#ai-settings summary").click();
-  expect((await page.locator("#ai-model").inputValue()) === "grok-4.7", "default model is not grok-4.7");
+const signOut = async () => {
+  if (!(await page.locator("#sec-account").count())) await tap("#acct");
+  await tap("#au-out");
+  await page.locator("#acct:not(.in)").waitFor();
+};
+const signInAs = async (email, password, name, create = false) => {
+  if (!(await page.locator("#sec-account").count())) await tap("#acct");
+  if (create && (await page.locator("#au-mode", { hasText: "Create an account" }).count())) await tap("#au-mode");
+  if (!create && (await page.locator("#au-mode", { hasText: "already have" }).count())) await tap("#au-mode");
+  if (create) await page.locator("#au-name").fill(name);
+  await page.locator("#au-email").fill(email);
+  await page.locator("#au-pass").fill(password);
+  await tap("#au-go");
+  await page.locator("#acct.in").waitFor();
+};
+await step("Smart routes (AI): locked until you sign in", async () => {
+  await page.locator("#sec-ai").scrollIntoViewIfNeeded();
+  expect(await page.locator("#ai-go").isDisabled(), "AI button enabled while signed out");
+  expect(/Sign in and get approved/.test(await page.locator("#sec-ai").innerText()), "no sign-in hint");
+  expect(!(await page.locator("#ai-key, #ai-settings").count()), "an API key field is still shown");
 });
-await step("Smart routes (AI): a wrong key gives a clear message", async () => {
-  await page.locator("#ai-key").fill("xai-wrong");
-  await tap("#ai-save");
-  await tap("#ai-go");
-  await page.getByText("The provider refused the key").first().waitFor();
+await step("Account: wrong password, then a new account waits for approval", async () => {
+  await tap("#acct");
+  await page.locator("#au-email").fill("sister@example.com");
+  await page.locator("#au-pass").fill("nope");
+  await tap("#au-go");
+  await page.getByText("Wrong email or password").first().waitFor();
+  await signInAs("cousin@example.com", "secret1", "Cousin", true);
+  if (!(await page.locator("#sec-account").count())) await tap("#acct");
+  await page.locator("#sec-account", { hasText: "Waiting for approval" }).waitFor();
+  expect(!(await page.locator('.tabbar [data-go="admin"]').count()), "admin tab shown to a normal user");
+  await page.locator("#sec-account").screenshot({ path: `${OUT}/account-pending.png` });
+  expect(await page.locator("#ai-go").isDisabled(), "AI open before approval");
+  await page.locator("#sec-ai", { hasText: "Waiting for approval" }).waitFor();
+});
+await step("Admin: sees everyone, approves, sets a limit, reads trips and errors", async () => {
+  await signOut();
+  await signInAs("adibend@gmail.com", "admin123", "Adi", true);
+  await tap('.tabbar [data-go="admin"]');
+  await page.locator("#sec-admin .admin-user", { hasText: "cousin@example.com" }).waitFor();
+  const kp = await page.locator(".akpis").innerText();
+  expect(/Users\s*4/.test(kp) && /Waiting\s*2/.test(kp), `admin KPIs: ${kp.replace(/\n/g, " ")}`);
+  const cousin = page.locator(".admin-user", { hasText: "cousin@example.com" });
+  await cousin.locator("[data-ulimit]").fill("10");
+  await cousin.locator("[data-ulimit]").dispatchEvent("change");
+  await page.getByText("Daily AI limit saved").first().waitFor();
+  await page.locator(".admin-user", { hasText: "cousin@example.com" }).locator('[data-to="active"]').click();
+  await page.locator(".admin-user.active", { hasText: "cousin@example.com" }).waitFor();
+  const sister = page.locator(".admin-user", { hasText: "sister@example.com" });
+  await sister.locator("[data-uopen]").click();
+  await page.locator(".admin-user", { hasText: "sister@example.com" }).getByText("Google refused the requests").waitFor();
+  const st = await page.locator(".admin-user", { hasText: "sister@example.com" }).innerText();
+  expect(/Tel Aviv → Warsaw/.test(st) && /\(old\)/.test(st), `sister details: ${st.replace(/\n/g, " ")}`);
+  await page.locator("#sec-admin").screenshot({ path: `${OUT}/admin.png` });
+  await tap("#admin-close");
+  await signOut();
+  return "approved cousin with 10 AI requests a day";
+});
+await step("Approved user: AI unlocked with a daily allowance", async () => {
+  await signInAs("cousin@example.com", "secret1");
+  await page.locator("#sec-ai", { hasText: "10 of 10 AI requests left today" }).waitFor();
+  expect(!(await page.locator("#ai-go").isDisabled()), "AI still locked after approval");
 });
 await step("Smart routes (AI): suggestions are priced with real fares and ranked", async () => {
-  expect((await page.locator("#ai-settings").getAttribute("open")) !== null, "AI settings didn't open after a refused key");
-  await page.locator("#ai-key").fill("xai-workbench");
-  await tap("#ai-save");
   await tap("#ai-go");
   await page.locator("#sec-ai .ai-out", { hasText: "$" }).first().waitFor({ timeout: 400000 });
   await page.locator("#go:not([disabled])").waitFor({ timeout: 400000 });
   const call = aiCalls[aiCalls.length - 1];
   const prompt = call.body.messages.map((x) => x.content).join("\n");
   expect(/nonstop flights only/.test(prompt) && /Already tried: OTP, MXP/.test(prompt) && /Priced so far/.test(prompt), "prompt lacks rules / history");
-  expect(call.body.model === "grok-4.7" && call.body.response_format?.type === "json_object", "wrong model or no JSON mode");
+  expect(call.auth.startsWith("Bearer fake-token-") && call.body.json === true, "the request didn't carry the sign-in token");
+  await page.locator("#sec-ai", { hasText: "9 of 10 AI requests left today" }).waitFor();
   const card = page.locator("#sec-ai");
   const ct = await card.innerText();
   expect(/Sibiu/.test(ct) && /Iasi/.test(ct) && !/Nowhere|XQQ/.test(ct), `suggestions shown: ${ct.slice(0, 200)}`);
@@ -408,7 +462,7 @@ await step("Smart routes (AI): suggestions are priced with real fares and ranked
   expect(!/\d stops?/.test(bt), "AI option has connecting flights");
   await card.screenshot({ path: `${OUT}/ai-card.png` });
   await best.screenshot({ path: `${OUT}/ai-best.png` });
-  return `Sibiu ${sibiu}; the 3 options now start with the AI city`;
+  return `Sibiu ${sibiu}; the 3 options now start with the AI city; 9 of 10 requests left`;
 });
 await step("Smart routes (AI): remove AI cities", async () => {
   await tap("#ai-clear");
@@ -436,6 +490,13 @@ await step("Plan with AI: a request in Hebrew becomes a trip to check, save and 
   const card = await threeOptions();
   expect(/10\.02/.test(await card.innerText()), "options aren't on 10.02");
   return "trip 'אחותי לוורשה' created, saved and searched";
+});
+await step("Trips are backed up to the account (seen by the admin)", async () => {
+  await page.waitForTimeout(2500);
+  const n = await page.evaluate(() => [...window.__fakeCloud.users.values()].find((u) => u.email === "cousin@example.com").trips.length);
+  const local = await page.locator("#trip-pick option").count();
+  expect(n === local, `account has ${n} trips, phone has ${local}`);
+  return `${n} trips synced`;
 });
 await step("Hotels: one site = single source, two sites = verified, Trip.com not counted", async () => {
   const stop = page.locator("[data-new-hotel]").first();

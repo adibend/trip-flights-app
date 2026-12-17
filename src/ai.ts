@@ -6,14 +6,14 @@ import { AIRPORTS, airport } from "./airports";
 import { codeList, hubsFor, paxOf, type MultiTrip, type PlanResult } from "./groups";
 import type { Rules } from "./search";
 
-export type AiProvider = "xai" | "groq" | "github" | "custom";
+export type AiProvider = "xai" | "groq" | "github" | "custom" | "proxy";
 export interface AiConfig {
   provider: AiProvider;
   key: string;
   model: string;
   baseUrl: string; // only for "custom"
 }
-export const AI_PROVIDERS: Record<Exclude<AiProvider, "custom">, { name: string; baseUrl: string; model: string; keyUrl: string }> = {
+export const AI_PROVIDERS: Record<Exclude<AiProvider, "custom" | "proxy">, { name: string; baseUrl: string; model: string; keyUrl: string }> = {
   xai: { name: "xAI Grok", baseUrl: "https://api.x.ai/v1", model: "grok-4.7", keyUrl: "https://console.x.ai" },
   groq: { name: "Groq", baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", keyUrl: "https://console.groq.com/keys" },
   github: { name: "GitHub Models", baseUrl: "https://models.github.ai/inference", model: "openai/gpt-4.1-mini", keyUrl: "https://github.com/settings/personal-access-tokens" },
@@ -34,12 +34,17 @@ export interface AiRun {
 }
 
 export class AiError extends Error {
-  constructor(public kind: "noKey" | "badKey" | "rateLimit" | "http" | "badAnswer", detail = "") {
+  constructor(public kind: "noKey" | "badKey" | "rateLimit" | "http" | "badAnswer" | "signedOut" | "notApproved" | "blocked" | "dailyLimit" | "notConfigured", detail = "") {
     super(`${kind}${detail ? ": " + detail : ""}`);
   }
 }
 
-export const baseUrlOf = (c: AiConfig) => (c.provider === "custom" ? c.baseUrl.replace(/\/+$/, "") : AI_PROVIDERS[c.provider].baseUrl);
+export const baseUrlOf = (c: AiConfig) => (c.provider === "custom" || c.provider === "proxy" ? c.baseUrl.replace(/\/+$/, "") : AI_PROVIDERS[c.provider].baseUrl);
+
+/** The shared AI server (worker/ai.js): the app sends the person's sign-in token, the server holds the key. */
+export function proxyConfig(url: string, idToken: string): AiConfig {
+  return { provider: "proxy", key: idToken, model: "openai/gpt-oss-120b", baseUrl: url };
+}
 
 /** What the model is told: the request, the rules, what was already tried and how it went. */
 export function buildPrompt(m: MultiTrip, rules: Rules, last: PlanResult | null): { system: string; user: string } {
@@ -102,6 +107,7 @@ export function parseSuggestions(text: string, m: MultiTrip): { suggestions: AiS
 
 /** One chat call to an OpenAI-compatible API. */
 export async function askModel(http: Http, cfg: AiConfig, system: string, user: string): Promise<string> {
+  if (cfg.provider === "proxy") return askProxy(http, cfg, system, user);
   if (!cfg.key.trim()) throw new AiError("noKey");
   const url = `${baseUrlOf(cfg)}/chat/completions`;
   const headers = { Authorization: `Bearer ${cfg.key.trim()}` };
@@ -121,9 +127,24 @@ export async function askModel(http: Http, cfg: AiConfig, system: string, user: 
   return text;
 }
 
+async function askProxy(http: Http, cfg: AiConfig, system: string, user: string): Promise<string> {
+  if (!cfg.baseUrl) throw new AiError("notConfigured");
+  if (!cfg.key) throw new AiError("signedOut");
+  const r = await http.postJson(`${baseUrlOf(cfg)}/chat`, { json: true, messages: [{ role: "system", content: system }, { role: "user", content: user }] }, { Authorization: `Bearer ${cfg.key}` });
+  const err = String(r.json?.error ?? "");
+  if (r.status === 401) throw new AiError("signedOut");
+  if (r.status === 403) throw new AiError(err === "blocked" ? "blocked" : "notApproved");
+  if (r.status === 429) throw new AiError(err === "daily_limit" ? "dailyLimit" : "rateLimit", String(r.json?.limit ?? ""));
+  if (r.status === 503) throw new AiError("notConfigured");
+  if (r.status >= 400 || !r.json) throw new AiError("http", `${r.status} ${err}`);
+  const text = r.json?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) throw new AiError("badAnswer", "empty answer");
+  return text;
+}
+
 export async function suggestHubs(http: Http, cfg: AiConfig, m: MultiTrip, rules: Rules, last: PlanResult | null): Promise<AiRun> {
   const { system, user } = buildPrompt(m, rules, last);
   const text = await askModel(http, cfg, system, user);
   const { suggestions, dropped, note } = parseSuggestions(text, m);
-  return { time: new Date().toISOString(), model: `${cfg.provider === "custom" ? "custom" : AI_PROVIDERS[cfg.provider].name} · ${cfg.model}`, suggestions, dropped, note };
+  return { time: new Date().toISOString(), model: `${cfg.provider === "proxy" ? "Groq (shared)" : cfg.provider === "custom" ? "custom" : AI_PROVIDERS[cfg.provider].name} · ${cfg.model}`, suggestions, dropped, note };
 }

@@ -88,5 +88,11 @@ cd android && ./gradlew assembleDebug   # android/app/build/outputs/apk/debug/ap
 ```
 כל עוד אין מפתח, ה-build חתום במפתח הדיבאג הקבוע. אחרי המעבר למפתח הפרטי צריך להסיר פעם אחת את האפליקציה הקיימת ולהתקין מחדש, ומאז העדכונים מותקנים מעל.
 
+## חשבונות, ניהול ו-AI משותף
+- **Firebase** (פרויקט `trip-flights`, תוכנית חינמית): התחברות (Google / אימייל+סיסמה) ו-Firestore. הקוד ב-`src/cloud.ts` ו-`src/cloud-firebase.ts` (נטען רק כשמתחברים). ההרשאות ב-`firestore.rules`: כל אחד רואה רק את שלו, המנהל רואה הכול ומאשר/חוסם.
+- **שרת ה-AI** (`worker/ai.js`, Cloudflare Worker חינמי): מחזיק את מפתח Groq כסוד, בודק את טוקן ההתחברות, שהמשתמש מאושר ושלא עבר את המכסה היומית, וסופר את השימוש בפרופיל שלו. ה-CI פורס אותו כשקיימים הסודות `GROQ_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, ומעביר את הכתובת לאפליקציה (`VITE_AI_URL`).
+- את `firestore.rules` מדביקים ב-Firebase Console ← Firestore ← Rules ← Publish (או פורסים עם `FIREBASE_SERVICE_ACCOUNT`).
+- התחברות עם Google דורשת את טביעת ה-SHA-1 של מפתח החתימה (`scripts/make-signing-key.sh` מדפיס אותה) ב-Firebase, ואז הורדה מחדש של `google-services.json`.
+
 ## מדריך למשתמש
 [English](docs/user-guide.md) · [עברית](docs/user-guide.he.md)

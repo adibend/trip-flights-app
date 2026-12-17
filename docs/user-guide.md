@@ -47,5 +47,13 @@ Prices are in US dollars. Use the currency box at the top to show euros or sheke
 - **Share** sends a summary with booking links (WhatsApp, email…).
 - **Export trip** / **Import trip** move a trip between phones. **Sample trip** loads the reference London + UNTOLD trip.
 
+## Account and AI
+- Tap the round account button (top right) to sign in with Google or with an email and password. An account is optional: the app works without one.
+- New accounts wait for the admin's approval. Once approved, **Plan with AI** (describe a trip in your own words, any language) and **Smart routes** (more meeting cities, priced with real fares) are switched on, with a daily allowance shown under each button.
+- Your trips are backed up to your account and come back when you sign in on another phone.
+
+## Admin
+The admin (adibend@gmail.com) gets an **Admin** tab: every user with their status, last visit, app build, trips, AI use today and in total, and reported errors. Approve or block people, and set each person's daily AI requests (5-200).
+
 ## Notes
 - Prices don't include bags. Always check the final price on the site before booking.
