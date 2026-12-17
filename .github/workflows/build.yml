@@ -38,8 +38,12 @@ jobs:
         id: deploy
         if: github.event_name != 'pull_request'
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$GROQ_API_KEY" ]; then
-            echo "::warning::Shared AI not deployed: add the GROQ_API_KEY, CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN secrets"
+          missing=""
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$GROQ_API_KEY" ] || missing="$missing GROQ_API_KEY"
+          if [ -n "$missing" ]; then
+            echo "::warning::Shared AI not deployed. Missing repository secrets:$missing"
             exit 0
           fi
           # Keep the published app download while the new code goes out.
