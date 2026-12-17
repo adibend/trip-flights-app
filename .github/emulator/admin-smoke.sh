@@ -70,7 +70,7 @@ echo "approved: friend status is active"
 
 # --- daily AI limit 30 -> 10
 fill_visible "AI per day" "10" || fail "limit field"
-adb shell input keyevent KEYCODE_ENTER
+tap_visible "Save limit" || fail "save limit button"
 for i in $(seq 1 15); do [ "$(field aiDailyLimit)" = 10 ] && break; sleep 2; done
 [ "$(field aiDailyLimit)" = 10 ] || fail "daily limit not saved (aiDailyLimit: $(field aiDailyLimit))"
 echo "limit: friend's daily AI limit is 10"

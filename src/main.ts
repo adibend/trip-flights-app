@@ -1028,6 +1028,7 @@ function adminView(): string {
         ${u.status !== "active" ? `<button class="book" data-ustatus="${u.uid}" data-to="active">${u.status === "blocked" ? t("adminUnblock") : t("adminApprove")}</button>` : ""}
         ${u.status !== "blocked" ? `<button class="link danger" data-ustatus="${u.uid}" data-to="blocked">${t("adminBlock")}</button>` : ""}
         <label class="limit">${t("adminLimit")} <input type="number" min="${AI_LIMIT_MIN}" max="${AI_LIMIT_MAX}" step="5" value="${u.aiDailyLimit}" data-ulimit="${u.uid}"></label>
+        <button class="link" data-ulimit-save="${u.uid}">${t("adminLimitSave")}</button>
       </div>`}
       <button class="link" data-uopen="${u.uid}">${open ? t("adminHide") : t("adminDetails")}</button>
       ${extra}
@@ -1549,11 +1550,16 @@ function bind() {
   document.querySelectorAll<HTMLInputElement>("[data-ulimit]").forEach((inp) => (inp.onkeydown = (e) => {
     if (e.key === "Enter") inp.blur(); // saves through the change event below
   }));
-  document.querySelectorAll<HTMLInputElement>("[data-ulimit]").forEach((inp) => (inp.onchange = async () => {
-    await (await cloud()).updateUser(inp.dataset.ulimit!, { aiDailyLimit: Number(inp.value) });
+  const saveLimit = async (uid: string) => {
+    const inp = document.querySelector<HTMLInputElement>(`[data-ulimit="${uid}"]`);
+    if (!inp) return;
+    await (await cloud()).updateUser(uid, { aiDailyLimit: Number(inp.value) });
     flash(t("adminLimitSaved"));
     await loadAdmin();
-  }));
+  };
+  document.querySelectorAll<HTMLInputElement>("[data-ulimit]").forEach((inp) => (inp.onchange = () => void saveLimit(inp.dataset.ulimit!)));
+  // Phones don't always fire "change" when the keyboard closes, so there's an explicit button too.
+  document.querySelectorAll<HTMLButtonElement>("[data-ulimit-save]").forEach((b) => (b.onclick = () => void saveLimit(b.dataset.ulimitSave!)));
   document.querySelectorAll<HTMLButtonElement>("[data-uopen]").forEach((b) => (b.onclick = async () => {
     const uid = b.dataset.uopen!;
     if (state.admin.open[uid]) { delete state.admin.open[uid]; render(); return; }
