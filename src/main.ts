@@ -201,7 +201,8 @@ function persist() {
 
 // ---------------------------------------------------------------- account & cloud
 /** Address of the shared AI server (worker/ai.js); set by the build once the Cloudflare secrets exist. */
-const AI_URL: string = import.meta.env.VITE_AI_URL || (localStorage.getItem("tripflights.workbench") === "1" ? "https://ai.workbench.test" : "");
+// The workbench always talks to its own stand-in AI, even in a build made for the real server.
+const AI_URL: string = localStorage.getItem("tripflights.workbench") === "1" ? "https://ai.workbench.test" : import.meta.env.VITE_AI_URL || "";
 let cloudInstance: Cloud | null = null;
 /** Firebase is loaded on first use, so the app starts just as fast for people who never sign in. */
 async function cloud(): Promise<Cloud> {
