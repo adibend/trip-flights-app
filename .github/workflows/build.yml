@@ -71,6 +71,7 @@ jobs:
     name: Unit tests + web build
     runs-on: ubuntu-latest
     needs: ai-server
+    if: ${{ !cancelled() }} # test and build even if the AI server couldn't be deployed
     env:
       VITE_AI_URL: ${{ needs.ai-server.outputs.url }}
     steps:
