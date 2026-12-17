@@ -40,18 +40,12 @@ wait_for_text "Cheapest round trip" adm-start.xml || fail "app did not start"
 # --- sign up as the admin
 tap_text "Account" adm-start.xml || fail "account button not found"
 wait_for_text "Create an account" adm-acct.xml || fail "account screen did not open"
-tap_text "Create an account" adm-acct.xml
+tap_visible "Create an account" || fail "create-account link"
 wait_for_text "Your name" adm-signup.xml || fail "sign-up form did not open"
-fill_after "Your name" adm-signup.xml "Adi" || fail "name field"
-adb shell input keyevent KEYCODE_BACK
-dump adm-signup2.xml
-fill_after "Email" adm-signup2.xml "adibend@gmail.com" || fail "email field"
-adb shell input keyevent KEYCODE_BACK
-dump adm-signup3.xml
-fill_after "Password" adm-signup3.xml "admin123" || fail "password field"
-adb shell input keyevent KEYCODE_BACK
-dump adm-signup4.xml
-tap_last "Create account" adm-signup4.xml || fail "create account button"
+fill_visible "Your name" "Adi" || fail "name field"
+fill_visible "Email" "adibend@gmail.com" || fail "email field"
+fill_visible "Password" "admin123" || fail "password field"
+tap_visible "Create account" || fail "create account button"
 wait_for_text "Please confirm your email" adm-verify.xml || fail "no email confirmation step"
 adb exec-out screencap -p > "$OUT/screen-admin-signup.png"
 
@@ -75,10 +69,8 @@ for i in $(seq 1 15); do [ "$(field status)" = active ] && break; sleep 2; done
 echo "approved: friend status is active"
 
 # --- daily AI limit 30 -> 10
-dump adm-limit.xml
-fill_after "AI per day" adm-limit.xml "10" || fail "limit field"
+fill_visible "AI per day" "10" || fail "limit field"
 adb shell input keyevent KEYCODE_ENTER
-adb shell input keyevent KEYCODE_BACK
 for i in $(seq 1 15); do [ "$(field aiDailyLimit)" = 10 ] && break; sleep 2; done
 [ "$(field aiDailyLimit)" = 10 ] || fail "daily limit not saved (aiDailyLimit: $(field aiDailyLimit))"
 echo "limit: friend's daily AI limit is 10"

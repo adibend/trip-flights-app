@@ -101,3 +101,12 @@ if hit:
     print(*hit)
 PY
 }
+fill_visible() { # scrolls until the field after label $1 is on screen, then types $2
+  for i in $(seq 1 20); do
+    dump ui-fill.xml
+    fill_after "$1" ui-fill.xml "$2" && { adb shell input keyevent KEYCODE_BACK; return 0; }
+    adb shell input swipe 160 450 160 300 1200
+    sleep 1
+  done
+  return 1
+}
