@@ -1,0 +1,21 @@
+# Changelog
+
+Every push to `main` is built and tested; only tagged versions are published to phones.
+Major versions bundle a set of features that are switched on together.
+
+## v2.0.0
+Accounts and a personal app.
+- Sign in with Google or with an email and password; the app is still fully usable without an account.
+- Personal app once signed in: your own trips (create, change, delete, backed up to your account and restored on any phone), your language and currency, and a greeting. Trips made on the phone before signing in move into your account.
+- Admin dashboard (admin only): every user with status, last visit, app version, trips, AI use today and in total, and reported errors; approve or block people and set each person's daily AI requests (5-200).
+- Plan with AI and Smart routes use one shared AI server (free Groq model); nobody needs their own key. Approved people get a daily allowance, shown under each AI button.
+- Downloads and update checks also come from the app's own server, with a download page for friends.
+- Security: Firestore rules (each person sees only their own data), signed sign-in tokens checked by the AI server, all keys kept as server secrets.
+
+## v1.0.0
+Builds up to 31.
+- Flight search across Google Flights, Wizz Air and Ryanair with free sources; direct flights only by default.
+- Simple trips and trips where groups meet in a city on the way, with 3 options to choose from, a route map, a timeline and per-leg history.
+- Hotels per stop (verified on two sites), trip cost, price tracking with background checks and alerts.
+- Travel-app design, English and Hebrew, USD/EUR/ILS at the day's rate.
+- Plan with AI and Smart routes (with your own key), search progress bar.

@@ -11,7 +11,7 @@ import {
 } from "firebase/firestore";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import { isNative } from "./http";
-import { ADMIN_EMAIL, DEFAULT_AI_LIMIT, clampLimit, toProfile, type Cloud, type CloudError, type CloudTrip, type Profile, type Status } from "./cloud";
+import { ADMIN_EMAIL, DEFAULT_AI_LIMIT, clampLimit, toProfile, type Cloud, type CloudError, type CloudTrip, type Prefs, type Profile, type Status } from "./cloud";
 
 // Public project identifiers (not secrets): access is controlled by firestore.rules.
 const FIREBASE = {
@@ -126,7 +126,7 @@ export class FirebaseCloud implements Cloud {
 
   async syncTrips(trips: CloudTrip[]) {
     const u = this.user;
-    if (!u || this.status !== "active") return;
+    if (!u || this.status === "blocked") return;
     const ids = new Set(trips.map((t) => t.id));
     for (const t of trips) {
       if (this.sent.get(t.id) === t.data) continue;
@@ -146,6 +146,12 @@ export class FirebaseCloud implements Cloud {
     const list = await this.userTrips(u.uid);
     list.forEach((t) => this.sent.set(t.id, t.data));
     return list;
+  }
+  async savePrefs(prefs: Prefs) {
+    const u = this.user;
+    if (!u) return;
+    const clean = Object.fromEntries(Object.entries(prefs).filter(([, v]) => v != null));
+    await updateDoc(doc(this.db, "users", u.uid), Object.fromEntries(Object.entries(clean).map(([k, v]) => [`prefs.${k}`, v])));
   }
   reportError(where: string, message: string) {
     const u = this.user;

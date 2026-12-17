@@ -16,7 +16,8 @@ android {
         // CI passes its run number so every new APK installs over the previous one.
         def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
         versionCode buildNumber
-        versionName "1.0.${buildNumber}"
+        // "2.0.0" for tagged versions (v2.0.0), "dev.<build>" for test builds of main
+        versionName System.getenv("APP_VERSION")?.startsWith("v") ? System.getenv("APP_VERSION").substring(1) : "dev.${buildNumber}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

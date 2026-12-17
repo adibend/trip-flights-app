@@ -11,7 +11,7 @@ import { routeMap, type MapPlace, type MapRoute } from "./map";
 import { AIRPORTS, airport, airportLabel, cityEntries, parsePlaces } from "./airports";
 import { bestCombos, cheapestByDate, codeList, defaultSimple, threeChoices, topOffers, validateSimple, type Choice, type Combo, type SimpleSaved, type SimpleTrip } from "./simple";
 import { CURRENCIES, fetchRates, getCurrency, getRates, setCurrency, setRates, type Currency } from "./currency";
-import { BUILD, checkForUpdate, type UpdateInfo } from "./update";
+import { BUILD, VERSION, checkForUpdate, type UpdateInfo } from "./update";
 import type { Offer } from "./types";
 import { compareUrls } from "./links";
 import { isNative, nativeHttp } from "./http";
@@ -107,9 +107,9 @@ function newTrip(kind: Kind, name = ""): Trip {
 }
 
 /** First run after this update: turn the single trip stored by older versions into the first trip. */
-function loadTrips(): Trip[] {
-  type Stored = Partial<Trip> & { kind: Kind; group?: TripSettings };
-  const fix = (x: Stored): Trip => ({
+type Stored = Partial<Trip> & { kind: Kind; group?: TripSettings };
+function fixTripRaw(x: Stored): Trip {
+  return ({
     ...newTrip(x.kind),
     ...x,
     simple: { ...defaultSimple(), ...x.simple },
@@ -118,6 +118,13 @@ function loadTrips(): Trip[] {
     rules: { ...DEFAULT_RULES, ...x.rules },
     x: { ...defaultTripExtras(), ...x.x },
   } as Trip);
+}
+function fixTrip(x: Stored): Trip {
+  return fixTripRaw(x);
+}
+function loadTrips(): Trip[] {
+  const fix = fixTrip;
+
   const stored = store.get<Stored[] | null>("trips", null);
   if (stored?.length) {
     const trips = stored.map(fix);
@@ -181,9 +188,12 @@ function trip(): Trip {
   return state.trips.find((x) => x.id === state.activeId)!;
 }
 const M = () => trip().multi;
+/** Trips live per account on the phone: "trips" when signed out, "trips.<uid>" for each account. */
+const tripsKey = () => (state.profile ? `trips.${state.profile.uid}` : "trips");
+const activeKey = () => (state.profile ? `activeTrip.${state.profile.uid}` : "activeTrip");
 function persist() {
-  store.set("trips", state.trips);
-  store.set("activeTrip", state.activeId);
+  store.set(tripsKey(), state.trips);
+  store.set(activeKey(), state.activeId);
   store.set("tracking", state.tracking);
   scheduleSync();
   scheduleCloud();
@@ -215,7 +225,7 @@ const tripForCloud = (x: Trip): CloudTrip => ({
 });
 let cloudTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleCloud() {
-  if (!state.profile || state.profile.status !== "active") return;
+  if (!state.profile || state.profile.status === "blocked") return;
   clearTimeout(cloudTimer);
   cloudTimer = setTimeout(() => void cloud().then((c) => c.syncTrips(state.trips.map(tripForCloud))).catch((e) => console.warn("sync", e)), 2000);
 }
@@ -223,7 +233,7 @@ let pulled = "";
 /** After signing in on a new phone: bring back trips saved to the account. */
 async function pullCloudTrips() {
   const p = state.profile;
-  if (!p || pulled === p.uid) return;
+  if (!p || p.status === "blocked" || pulled === p.uid) return;
   pulled = p.uid;
   const remote = await (await cloud()).myTrips().catch(() => [] as CloudTrip[]);
   let added = 0;
@@ -305,6 +315,7 @@ function boardingPass(): string {
   const end = (code: string) => `<div class="pass-end"><b>${code ? esc(code) : "···"}</b><span>${code ? esc(place(code)) : "&nbsp;"}</span></div>`;
   return `<div class="pass">
     <div class="pass-main">
+      ${state.profile ? `<p class="hello">${t("hello", { name: esc((state.profile.name || state.profile.email).split(" ")[0]) })}</p>` : ""}
       <h1>${esc(tr.name || defaultName(tr))}</h1>
       <div class="pass-route">${end(from)}<div class="pass-path"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><i></i>${via ? `<small>${esc(via)}</small>` : ""}</div>${end(to)}</div>
       <p class="sub">${esc(subtitle())}</p>
@@ -370,7 +381,7 @@ function render() {
   ${state.accountOpen ? accountCard() : ""}
   ${adminScreen() ? adminView() : `
   ${assistantCard()}
-  ${state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.build })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : ""}
+  ${state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.version })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : ""}
   ${rateLine()}
 
   ${tr.kind === "simple" ? simpleView() : groupView()}
@@ -388,7 +399,7 @@ function render() {
   ${extraPanels()}
 
   <p class="muted small">${t("note")}</p>
-  <p class="muted small">v1.0.${BUILD} · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>
+  <p class="muted small">${VERSION} (build ${BUILD}) · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>
   ${placeDatalist()}
 `}
   ${progressHtml(true)}
@@ -1059,6 +1070,49 @@ async function authAction(fn: (c: Cloud) => Promise<void>, note = "") {
   render();
 }
 
+/** A trip someone actually set up (not the empty one a fresh phone starts with). */
+const isUsed = (x: Trip) => x.kind === "group" || codeList(x.simple.to).length > 0 || x.history.length > 0;
+
+/**
+ * Signing in shows that account's trips and settings; trips made on this phone before signing in
+ * move into the account. Signing out goes back to the phone's own trips.
+ */
+function switchAccount(p: Profile | null) {
+  const load = (key: string) => (store.get<Stored[] | null>(key, null) ?? []).map(fixTrip);
+  if (p) {
+    const mine = load(`trips.${p.uid}`);
+    const local = load("trips").filter(isUsed).filter((x) => !mine.some((m) => m.id === x.id));
+    const trips = [...mine, ...local];
+    if (local.length) {
+      store.set("trips", []);
+      flash(t("tripsMoved", { n: String(local.length) }));
+    }
+    state.trips = trips.length ? trips : [newTrip("simple", "")];
+    // Stay on the trip that was open if it just moved into the account.
+    const open = local.some((x) => x.id === state.activeId) ? state.activeId : undefined;
+    const active = open ?? store.get<string>(`activeTrip.${p.uid}`, state.trips[0].id);
+    state.activeId = state.trips.some((x) => x.id === active) ? active : state.trips[0].id;
+    if (p.prefs.lang && p.prefs.lang !== getLang()) { setLang(p.prefs.lang); store.set("lang", p.prefs.lang); }
+    if (p.prefs.currency && (CURRENCIES as readonly string[]).includes(p.prefs.currency) && p.prefs.currency !== getCurrency()) {
+      setCurrency(p.prefs.currency as Currency);
+      store.set("currency", p.prefs.currency);
+    }
+    store.set(`trips.${p.uid}`, state.trips);
+    store.set(`activeTrip.${p.uid}`, state.activeId);
+  } else {
+    const trips = load("trips");
+    state.trips = trips.length ? trips : [newTrip("simple", "")];
+    const active = store.get<string>("activeTrip", state.trips[0].id);
+    state.activeId = state.trips.some((x) => x.id === active) ? active : state.trips[0].id;
+  }
+  state.settingsOpen = trip().kind === "simple" && !codeList(trip().simple.to).length;
+  state.log = [];
+  state.summary = "";
+}
+const savePrefs = () => {
+  if (state.profile) void cloud().then((c) => c.savePrefs({ lang: getLang(), currency: getCurrency() })).catch(() => undefined);
+};
+
 let watching = false;
 /** Starts following the sign-in state (Firebase loads here). */
 async function startAccount() {
@@ -1066,13 +1120,14 @@ async function startAccount() {
   watching = true;
   (await cloud()).watch((p) => {
     const was = state.profile;
+    if (p?.uid !== was?.uid) switchAccount(p);
     state.profile = p;
     store.set("signedIn", !!p);
     if (!p) {
       pulled = "";
       if (state.screen === "admin") state.screen = "main";
     }
-    if (p && (p.status === "active" || isAdmin())) void pullCloudTrips().then(() => scheduleCloud());
+    if (p && p.status !== "blocked") void pullCloudTrips().then(() => scheduleCloud());
     // Close the account card after signing in, unless the email still needs confirming.
     if (p && !was && p.verified) state.accountOpen = false;
     render();
@@ -1356,6 +1411,7 @@ function bind() {
   if (cur) cur.onchange = () => {
     setCurrency(cur.value as Currency);
     store.set("currency", cur.value);
+    savePrefs();
     render();
     void loadRates();
   };
@@ -1363,6 +1419,7 @@ function bind() {
     const l: Lang = getLang() === "he" ? "en" : "he";
     setLang(l);
     store.set("lang", l);
+    savePrefs();
     render();
   };
   const pick = document.getElementById("trip-pick") as HTMLSelectElement | null;
@@ -1744,7 +1801,7 @@ async function pullRunner() {
       if (tr) applyResult(tr, res);
     }
     if (r.results?.length) {
-      store.set("trips", state.trips);
+      persist();
       flash(t("bgPulled", { n: r.results.length }));
     }
     store.set("tracking", state.tracking);

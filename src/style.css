@@ -61,6 +61,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 .pass { background: var(--night); color: #fff; border-radius: 22px; overflow: hidden; position: relative; }
 .pass-main { padding: 16px 18px 18px; }
 .pass h1 { color: #c9d2f2; }
+.pass .hello { margin: 0 0 4px; font-size: 18px; font-weight: 800; color: #fff; }
 .pass-route { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin: 10px 0 8px; direction: ltr; }
 .pass-end { display: flex; flex-direction: column; min-width: 0; }
 .pass-end:last-child { text-align: end; }

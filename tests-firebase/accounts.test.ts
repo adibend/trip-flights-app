@@ -63,10 +63,19 @@ describe("accounts and admin on Firebase (emulators, real rules)", () => {
     await denied(friend.cloud.listUsers());
   });
 
-  it("trips aren't saved before approval", async () => {
-    await friend.cloud.syncTrips([{ id: "t1", name: "Tel Aviv → Warsaw", kind: "simple", updatedAt: new Date().toISOString(), lowest: 275, data: "{}" }]);
+  it("people waiting for approval can still create, update and delete their own trips", async () => {
+    const trip = (name: string) => ({ id: "t1", name, kind: "simple", updatedAt: new Date().toISOString(), lowest: 275, data: "{}" });
+    await friend.cloud.syncTrips([trip("Tel Aviv → Warsaw")]);
+    expect((await friend.cloud.myTrips()).map((x) => x.name)).toEqual(["Tel Aviv → Warsaw"]);
+    await friend.cloud.syncTrips([trip("Tel Aviv → Warsaw (Feb)")]);
+    expect((await friend.cloud.myTrips()).map((x) => x.name)).toEqual(["Tel Aviv → Warsaw (Feb)"]);
+    await friend.cloud.syncTrips([]);
     expect(await friend.cloud.myTrips()).toEqual([]);
-    await denied(rawTripWrite(friend.cloud, friendUid));
+  });
+
+  it("language and currency follow the person", async () => {
+    await friend.cloud.savePrefs({ lang: "he", currency: "ILS" });
+    expect((await friend.profile((p) => p.prefs.lang === "he")).prefs).toEqual({ lang: "he", currency: "ILS" });
   });
 
   it("the admin's account turns active once the email is confirmed", async () => {

@@ -1,7 +1,8 @@
 rules_version = '2';
 // Trip Flights: each person sees and edits only their own profile, trips and error reports.
 // The admin (signed in with a verified adibend@gmail.com) can see everyone and approve or block.
-// People can't change their own status or AI limit; approved ("active") people can sync trips.
+// People can't change their own status or AI limit. Everyone except blocked people keeps their
+// own trips (create, update, delete); approval only unlocks the shared AI.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -9,8 +10,8 @@ service cloud.firestore {
       return signedIn() && request.auth.token.email == 'adibend@gmail.com' && request.auth.token.email_verified == true;
     }
     function isMe(uid) { return signedIn() && request.auth.uid == uid; }
-    function isActive(uid) {
-      return get(/databases/$(database)/documents/users/$(uid)).data.status == 'active';
+    function notBlocked(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.status != 'blocked';
     }
 
     match /users/{uid} {
@@ -26,7 +27,7 @@ service cloud.firestore {
 
       match /trips/{tripId} {
         allow read: if isMe(uid) || isAdmin();
-        allow write: if (isMe(uid) && isActive(uid)) || isAdmin();
+        allow write: if (isMe(uid) && notBlocked(uid)) || isAdmin();
       }
 
       match /errors/{errorId} {

@@ -1,8 +1,11 @@
 name: Build, test and publish APK
 
+# Every push to main is built and fully tested. A version is published only when it's tagged
+# (git tag v2.0.0 && git push --tags): see CHANGELOG.md for what goes into each version.
 on:
   push:
     branches: [ main ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -16,6 +19,8 @@ concurrency:
 
 env:
   VITE_BUILD: ${{ github.run_number }}
+  APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'dev' }}
+  VITE_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'dev' }}
 
 jobs:
   ai-server:
@@ -247,7 +252,7 @@ jobs:
   release:
     name: Publish APK
     needs: [ android, emulator, firebase ]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -265,15 +270,21 @@ jobs:
           path: workbench-out
       - name: Publish the "latest" release
         run: |
-          echo "{\"build\": ${GITHUB_RUN_NUMBER}, \"sha\": \"${GITHUB_SHA::7}\"}" > version.json
+          echo "{\"build\": ${GITHUB_RUN_NUMBER}, \"version\": \"${APP_VERSION#v}\", \"sha\": \"${GITHUB_SHA::7}\"}" > version.json
           files="trip-flights.apk version.json"
           for f in emulator-out/screen-en.png emulator-out/screen-he.png emulator-out/screen-trip.png emulator-out/screen-results.png emulator-out/search-log.txt emulator-out/screen-group.png emulator-out/search-log-group.txt emulator-out/background-notification.txt emulator-out/screen-admin-dashboard.png emulator-out/screen-admin-details.png workbench-out/report.txt; do [ -f "$f" ] && files="$files $f"; done
-          notes="Build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7}). Every action checked on the workbench and on an Android 14 emulator. On your phone: download trip-flights.apk and open it to install. Installed apps show an Update button when a newer build is published."
+          # Release notes: this version's section of CHANGELOG.md.
+          gh api "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw" > CHANGELOG.md
+          awk -v v="## $APP_VERSION" 'index($0, v) == 1 {on=1; next} /^## / {on=0} on' CHANGELOG.md > section.md
+          notes="$(cat section.md)
+
+Build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7}). Every action checked on the workbench, on the Firebase emulators and on an Android 14 emulator. On your phone: download trip-flights.apk and open it to install; installed apps show an Update button for new versions."
+          gh release create "$APP_VERSION" trip-flights.apk --title "Trip Flights ${APP_VERSION#v}" --notes "$notes" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" || true
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload latest $files --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit latest --title "Trip Flights (build ${GITHUB_RUN_NUMBER})" --notes "$notes" --repo "$GITHUB_REPOSITORY"
+            gh release edit latest --title "Trip Flights ${APP_VERSION#v} (build ${GITHUB_RUN_NUMBER})" --notes "$notes" --repo "$GITHUB_REPOSITORY"
           else
-            gh release create latest $files --title "Trip Flights (build ${GITHUB_RUN_NUMBER})" --notes "$notes" \
+            gh release create latest $files --title "Trip Flights ${APP_VERSION#v} (build ${GITHUB_RUN_NUMBER})" --notes "$notes" \
               --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
           fi
           # Old asset name from the first build.

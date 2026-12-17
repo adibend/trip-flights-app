@@ -406,7 +406,10 @@ await step("Account: wrong password, then a new account waits for approval", asy
   await page.locator("#au-pass").fill("nope");
   await tap("#au-go");
   await page.getByText("Wrong email or password").first().waitFor();
+  const before = await page.locator("#trip-pick option").count();
   await signInAs("cousin@example.com", "secret1", "Cousin", true);
+  await page.locator(".pass .hello", { hasText: "Hi Cousin" }).waitFor();
+  expect((await page.locator("#trip-pick option").count()) === before, "the phone's trips didn't move into the new account");
   if (!(await page.locator("#sec-account").count())) await tap("#acct");
   await page.locator("#sec-account", { hasText: "Waiting for approval" }).waitFor();
   expect(!(await page.locator('.tabbar [data-go="admin"]').count()), "admin tab shown to a normal user");
@@ -417,6 +420,8 @@ await step("Account: wrong password, then a new account waits for approval", asy
 await step("Admin: sees everyone, approves, sets a limit, reads trips and errors", async () => {
   await signOut();
   await signInAs("adibend@gmail.com", "admin123", "Adi", true);
+  const adminTrips = await page.locator("#trip-pick option").allInnerTexts();
+  expect(adminTrips.length === 1 && !adminTrips.some((x) => /Reference trip|Warsaw/.test(x)), `the admin sees another person's trips: ${adminTrips.join(", ")}`);
   await tap('.tabbar [data-go="admin"]');
   await page.locator("#sec-admin .admin-user", { hasText: "cousin@example.com" }).waitFor();
   const kp = await page.locator(".akpis").innerText();
@@ -440,6 +445,7 @@ await step("Admin: sees everyone, approves, sets a limit, reads trips and errors
 await step("Approved user: AI unlocked with a daily allowance", async () => {
   await signInAs("cousin@example.com", "secret1");
   await page.locator("#sec-ai", { hasText: "10 of 10 AI requests left today" }).waitFor();
+  expect((await page.locator("#trip-pick option").count()) >= 2, "the cousin's own trips didn't come back after signing in again");
   expect(!(await page.locator("#ai-go").isDisabled()), "AI still locked after approval");
 });
 await step("Smart routes (AI): suggestions are priced with real fares and ranked", async () => {
