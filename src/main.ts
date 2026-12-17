@@ -1525,7 +1525,11 @@ function bind() {
     if (!email || !pass) { state.authError = t("authMissing"); render(); return; }
     void authAction((c) => (state.authMode === "signup" ? c.signUp(email, pass, name) : c.signIn(email, pass)), state.authMode === "signup" ? t("verifySent") : "");
   });
-  on("au-google", () => void authAction((c) => c.signInGoogle()));
+  // Any Google failure other than cancelling means the Google setup (fingerprint / config) isn't complete.
+  on("au-google", () => void authAction((c) => c.signInGoogle().catch((e) => {
+    const k = authMessage(e);
+    throw Object.assign(new Error(String((e as Error)?.message ?? e)), { code: k === "authCancelled" || k === "authNetwork" ? (e as { code?: string })?.code ?? "cancel" : "DEVELOPER_ERROR" });
+  })));
   on("au-forgot", () => {
     const email = val("au-email");
     if (!email) { state.authError = t("authNeedEmail"); render(); return; }
