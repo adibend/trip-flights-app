@@ -1,12 +1,12 @@
 // Firebase implementation of Cloud. Loaded only when someone opens the account screen or is signed in.
 import { initializeApp } from "firebase/app";
 import {
-  GoogleAuthProvider, createUserWithEmailAndPassword, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged,
+  GoogleAuthProvider, connectAuthEmulator, createUserWithEmailAndPassword, inMemoryPersistence, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged,
   sendEmailVerification, sendPasswordResetEmail, signInWithCredential, signInWithEmailAndPassword, signOut, updateProfile,
   type Auth, type User,
 } from "firebase/auth";
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, setDoc,
+  addDoc, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, setDoc,
   updateDoc, type Firestore,
 } from "firebase/firestore";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
@@ -32,11 +32,19 @@ export class FirebaseCloud implements Cloud {
   private sent = new Map<string, string>(); // trip id -> last uploaded data
   private unsub: (() => void) | null = null;
 
-  constructor(private build: number) {
-    const app = initializeApp(FIREBASE);
+  /**
+   * @param emulator host of the Firebase emulators (tests only: the test APK uses the CI machine, 10.0.2.2)
+   * @param appName a separate app per signed-in person, so a test can act as several people at once
+   */
+  constructor(private build: number, emulator = import.meta.env.VITE_FIREBASE_EMULATOR ?? "", appName?: string) {
+    const app = initializeApp(FIREBASE, appName);
     // indexedDB persistence keeps people signed in and avoids popup helpers that a WebView lacks.
-    this.auth = initializeAuth(app, { persistence: indexedDBLocalPersistence });
+    this.auth = initializeAuth(app, { persistence: typeof indexedDB === "undefined" ? inMemoryPersistence : indexedDBLocalPersistence });
     this.db = getFirestore(app);
+    if (emulator) {
+      connectAuthEmulator(this.auth, `http://${emulator}:9099`, { disableWarnings: true });
+      connectFirestoreEmulator(this.db, emulator, 8080);
+    }
   }
 
   watch(cb: (p: Profile | null) => void) {

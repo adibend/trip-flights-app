@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && vite build -c vite.runner.config.ts",
     "test": "vitest run",
+    "test:firebase": "npx --yes firebase-tools@16 emulators:exec --only auth,firestore --project trip-flights \"vitest run -c vitest.firebase.config.ts\"",
     "preview": "vite preview",
     "workbench": "node scripts/workbench.mjs",
-    "lint": "oxlint --deny-warnings src tests",
+    "lint": "oxlint --deny-warnings src tests tests-firebase",
     "postinstall": "node scripts/patch-background-runner.cjs"
   },
   "dependencies": {

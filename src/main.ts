@@ -1073,7 +1073,8 @@ async function startAccount() {
       if (state.screen === "admin") state.screen = "main";
     }
     if (p && (p.status === "active" || isAdmin())) void pullCloudTrips().then(() => scheduleCloud());
-    if (p && !was) state.accountOpen = false;
+    // Close the account card after signing in, unless the email still needs confirming.
+    if (p && !was && p.verified) state.accountOpen = false;
     render();
   });
 }
@@ -1483,6 +1484,9 @@ function bind() {
     await (await cloud()).updateUser(b.dataset.ustatus!, { status: b.dataset.to as "active" | "blocked" });
     flash(b.dataset.to === "active" ? t("adminApproved") : t("adminBlocked"));
     await loadAdmin();
+  }));
+  document.querySelectorAll<HTMLInputElement>("[data-ulimit]").forEach((inp) => (inp.onkeydown = (e) => {
+    if (e.key === "Enter") inp.blur(); // saves through the change event below
   }));
   document.querySelectorAll<HTMLInputElement>("[data-ulimit]").forEach((inp) => (inp.onchange = async () => {
     await (await cloud()).updateUser(inp.dataset.ulimit!, { aiDailyLimit: Number(inp.value) });

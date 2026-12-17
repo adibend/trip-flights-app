@@ -11,5 +11,5 @@
     "resolveJsonModule": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "tests", "samples"]
+  "include": ["src", "tests", "tests-firebase", "samples"]
 }

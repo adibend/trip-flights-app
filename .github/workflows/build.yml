@@ -91,6 +91,23 @@ jobs:
           name: workbench
           path: workbench-out
 
+  firebase:
+    name: Accounts and admin on Firebase emulators (real rules)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          java-version: 21
+          distribution: zulu
+      - run: npm ci
+      - name: Sign-up, approval, limits, trips, errors and blocking with firestore.rules
+        run: npm run test:firebase
+
   live-check:
     name: Live check (Google Flights, Wizz Air)
     runs-on: ubuntu-latest
@@ -154,6 +171,21 @@ jobs:
         with:
           name: apk
           path: trip-flights.apk
+      - name: Build the admin test APK (uses the Firebase emulators on the test machine)
+        run: |
+          VITE_FIREBASE_EMULATOR=10.0.2.2 npm run build
+          node -e '
+            const fs = require("fs"); const p = "capacitor.config.json"; const c = JSON.parse(fs.readFileSync(p));
+            c.android = { ...(c.android || {}), allowMixedContent: true }; c.server = { ...(c.server || {}), cleartext: true };
+            fs.writeFileSync(p, JSON.stringify(c, null, 2));'
+          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+          npx cap sync android
+          (cd android && ./gradlew assembleDebug)
+          cp android/app/build/outputs/apk/debug/app-debug.apk trip-flights-admin-test.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk-admin-test
+          path: trip-flights-admin-test.apk
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -175,6 +207,21 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: apk
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk-admin-test
+      - uses: actions/setup-java@v6
+        with:
+          java-version: 21
+          distribution: zulu
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Start the Firebase emulators for the admin test
+        run: |
+          nohup npx --yes firebase-tools@16 emulators:start --only auth,firestore --project trip-flights > firebase-emulators.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8080 >/dev/null && curl -sf http://127.0.0.1:9099 >/dev/null && break; sleep 3; done
+          curl -sf http://127.0.0.1:8080 >/dev/null || { cat firebase-emulators.log; exit 1; }
       - name: Smoke test the APK
         env:
           GH_TOKEN: ${{ github.token }}
@@ -184,7 +231,9 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: bash .github/emulator/smoke.sh trip-flights.apk
+          script: |
+            bash .github/emulator/smoke.sh trip-flights.apk
+            bash .github/emulator/admin-smoke.sh trip-flights-admin-test.apk
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -193,7 +242,7 @@ jobs:
 
   release:
     name: Publish APK
-    needs: [ android, emulator ]
+    needs: [ android, emulator, firebase ]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
@@ -214,7 +263,7 @@ jobs:
         run: |
           echo "{\"build\": ${GITHUB_RUN_NUMBER}, \"sha\": \"${GITHUB_SHA::7}\"}" > version.json
           files="trip-flights.apk version.json"
-          for f in emulator-out/screen-en.png emulator-out/screen-he.png emulator-out/screen-trip.png emulator-out/screen-results.png emulator-out/search-log.txt emulator-out/screen-group.png emulator-out/search-log-group.txt emulator-out/background-notification.txt workbench-out/report.txt; do [ -f "$f" ] && files="$files $f"; done
+          for f in emulator-out/screen-en.png emulator-out/screen-he.png emulator-out/screen-trip.png emulator-out/screen-results.png emulator-out/search-log.txt emulator-out/screen-group.png emulator-out/search-log-group.txt emulator-out/background-notification.txt emulator-out/screen-admin-dashboard.png emulator-out/screen-admin-details.png workbench-out/report.txt; do [ -f "$f" ] && files="$files $f"; done
           notes="Build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7}). Every action checked on the workbench and on an Android 14 emulator. On your phone: download trip-flights.apk and open it to install. Installed apps show an Update button when a newer build is published."
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload latest $files --clobber --repo "$GITHUB_REPOSITORY"
