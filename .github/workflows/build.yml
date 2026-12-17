@@ -52,15 +52,25 @@ jobs:
             exit 0
           fi
           # Keep the published app download while the new code goes out.
-          sub=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers"
+          sub=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/subdomain" | jq -r '.result.subdomain // empty')
+          if [ -z "$sub" ]; then
+            # First deploy: register the account's free workers.dev address (adibend.workers.dev, or a variant if taken).
+            for name in adibend adibend-trips tripflights-adibend; do
+              ok=$(curl -s -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "content-type: application/json" "$api/subdomain" -d "{\"subdomain\":\"$name\"}" | jq -r '.success')
+              [ "$ok" = true ] && { sub=$name; echo "Registered $name.workers.dev"; break; }
+            done
+          fi
           mkdir -p dl
           if [ -n "$sub" ]; then
             for f in trip-flights.apk version.json index.html; do curl -sf -o "dl/$f" "https://trip-flights-ai.$sub.workers.dev/$f" || rm -f "dl/$f"; done
           fi
           assets=""; [ -n "$(ls dl)" ] && assets="--assets dl"
           npx --yes wrangler@4 deploy worker/ai.js --name trip-flights-ai --compatibility-date 2026-12-01 $assets | tee deploy.log
+          curl -s -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "content-type: application/json" "$api/scripts/trip-flights-ai/subdomain" -d '{"enabled":true}' >/dev/null || true
           printf '%s' "$GROQ_API_KEY" | npx --yes wrangler@4 secret put GROQ_API_KEY --name trip-flights-ai
           url=$(grep -oE 'https://trip-flights-ai\.[a-z0-9-]+\.workers\.dev' deploy.log | head -1)
+          [ -n "$url" ] || { [ -n "$sub" ] && url="https://trip-flights-ai.$sub.workers.dev"; }
           [ -n "$url" ] || { echo "::error::Couldn't read the Worker address - open Workers & Pages in Cloudflare once to create your workers.dev subdomain"; exit 1; }
           sleep 5
           curl -sf "$url/health" | tee health.json
