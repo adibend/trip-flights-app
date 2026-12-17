@@ -3,7 +3,7 @@
 import "@fontsource-variable/manrope";
 import "./style.css";
 import "./admin-web.css";
-import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, authMessage, today, type CloudError, type CloudTrip, type Profile } from "./cloud";
+import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, authMessage, today, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Profile } from "./cloud";
 import { FirebaseCloud } from "./cloud-firebase";
 
 const root = document.getElementById("admin")!;
@@ -28,7 +28,9 @@ const state: {
   note: string;
   busy: boolean;
   email: string;
-} = { me: null, users: [], open: {}, error: "", note: "", busy: false, email: "" };
+  logs: LogEntry[];
+  logKind: LogKind | "all";
+} = { me: null, users: [], open: {}, error: "", note: "", busy: false, email: "", logs: [], logKind: "all" };
 
 const isAdmin = () => !!state.me && state.me.email === ADMIN_EMAIL && state.me.verified;
 
@@ -93,7 +95,17 @@ function dashboard(): string {
       <thead><tr><th>User</th><th>Status</th><th>Last seen</th><th>App</th><th>Trips</th><th>AI today</th><th>Actions</th><th></th></tr></thead>
       <tbody>${users.map(row).join("")}</tbody>
     </table></section>
+    ${activity()}
   </main>`;
+}
+
+const LOG_NAMES: Record<LogKind | "all", string> = { all: "All", signin: "Sign-in", search: "Search", ai: "AI", error: "Error", admin: "Admin" };
+function activity(): string {
+  const list = state.logs.filter((l) => state.logKind === "all" || l.kind === state.logKind);
+  return `<section class="card"><div class="aw-head"><h2>Activity log</h2><span class="sp"></span>
+    <div class="seg">${(Object.keys(LOG_NAMES) as (LogKind | "all")[]).map((k) => `<button data-logkind="${k}" class="${state.logKind === k ? "on" : ""}">${LOG_NAMES[k]}</button>`).join("")}</div></div>
+    ${list.length ? `<ul class="log-list">${list.map((l) => `<li class="lk-${l.kind}"><span class="muted small">${when(l.time)} · ${esc(l.email)}${l.build ? ` · build ${l.build}` : ""}</span><br><b>${LOG_NAMES[l.kind]}</b> ${esc(l.message)}</li>`).join("")}</ul>` : `<p class="muted small">No activity yet.</p>`}
+  </section>`;
 }
 
 function render() {
@@ -103,7 +115,7 @@ function render() {
 
 async function load() {
   try {
-    state.users = await cloud.listUsers();
+    [state.users, state.logs] = await Promise.all([cloud.listUsers(), cloud.recentLogs(200).catch(() => [] as LogEntry[])]);
     state.error = "";
   } catch (e) {
     state.error = `Couldn't load users: ${e instanceof Error ? e.message : String(e)}`;
@@ -147,11 +159,15 @@ function bind() {
   on("g", () => void signIn(() => cloud.signInGoogle()));
   on("out", () => void cloud.signOut());
   on("refresh", () => void load());
+  root.querySelectorAll<HTMLButtonElement>("[data-logkind]").forEach((b) => (b.onclick = () => {
+    state.logKind = b.dataset.logkind as LogKind | "all";
+    render();
+  }));
   root.querySelectorAll<HTMLButtonElement>("[data-status]").forEach((b) => (b.onclick = () =>
-    void act(() => cloud.updateUser(b.dataset.status!, { status: b.dataset.to as "active" | "blocked" }), b.dataset.to === "active" ? "Approved" : "Blocked")));
+    void act(() => cloud.updateUser(b.dataset.status!, { status: b.dataset.to as "active" | "blocked" }, state.users.find((u) => u.uid === b.dataset.status)?.email), b.dataset.to === "active" ? "Approved" : "Blocked")));
   root.querySelectorAll<HTMLButtonElement>("[data-save]").forEach((b) => (b.onclick = () => {
     const inp = root.querySelector<HTMLInputElement>(`[data-limit="${b.dataset.save}"]`)!;
-    void act(() => cloud.updateUser(b.dataset.save!, { aiDailyLimit: Number(inp.value) }), "Daily AI limit saved");
+    void act(() => cloud.updateUser(b.dataset.save!, { aiDailyLimit: Number(inp.value) }, state.users.find((u) => u.uid === b.dataset.save)?.email), "Daily AI limit saved");
   }));
   root.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((b) => (b.onclick = async () => {
     const uid = b.dataset.open!;

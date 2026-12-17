@@ -437,6 +437,11 @@ await step("Admin: sees everyone, approves, sets a limit, reads trips and errors
   await page.locator(".admin-user", { hasText: "sister@example.com" }).getByText("Google refused the requests").waitFor();
   const st = await page.locator(".admin-user", { hasText: "sister@example.com" }).innerText();
   expect(/Tel Aviv → Warsaw/.test(st) && /\(old\)/.test(st), `sister details: ${st.replace(/\n/g, " ")}`);
+  await page.locator("#sec-activity").scrollIntoViewIfNeeded();
+  await page.locator("#sec-activity", { hasText: "cousin@example.com" }).waitFor();
+  await page.locator('[data-logkind="admin"]').click();
+  await page.locator("#sec-activity .log-list", { hasText: "approved cousin@example.com" }).waitFor();
+  await page.locator('[data-logkind="all"]').click();
   await page.locator("#sec-admin").screenshot({ path: `${OUT}/admin.png` });
   await tap("#admin-close");
   await signOut();

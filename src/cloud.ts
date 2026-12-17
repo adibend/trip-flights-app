@@ -29,6 +29,9 @@ export interface Profile {
 export interface Prefs { lang?: "en" | "he"; currency?: string }
 export interface CloudTrip { id: string; name: string; kind: string; updatedAt: string; lowest: number | null; data: string }
 export interface CloudError { time: string; build: number; where: string; message: string }
+/** One line of the activity log the admin sees: sign-ins, searches, AI use, errors, admin actions. */
+export type LogKind = "signin" | "search" | "ai" | "error" | "admin";
+export interface LogEntry { time: string; uid: string; email: string; build: number; kind: LogKind; message: string }
 
 export interface Cloud {
   /** Called with the signed-in profile (or null) whenever it changes. */
@@ -47,14 +50,29 @@ export interface Cloud {
   myTrips(): Promise<CloudTrip[]>;
   reportError(where: string, message: string): void;
   savePrefs(prefs: Prefs): Promise<void>;
+  /** Adds a line to the activity log (no-op when signed out). */
+  log(kind: LogKind, message: string): void;
+  /** Newest activity across everyone (admin only). */
+  recentLogs(max?: number): Promise<LogEntry[]>;
   // admin
   listUsers(): Promise<Profile[]>;
-  updateUser(uid: string, patch: Partial<Pick<Profile, "status" | "aiDailyLimit">>): Promise<void>;
+  /** `who` (the person's email) only makes the activity log readable. */
+  updateUser(uid: string, patch: Partial<Pick<Profile, "status" | "aiDailyLimit">>, who?: string): Promise<void>;
   userTrips(uid: string): Promise<CloudTrip[]>;
   userErrors(uid: string): Promise<CloudError[]>;
 }
 
 export const today = () => new Date().toISOString().slice(0, 10);
+/** Activity-log line for an admin change, e.g. "approved sam@x.com; AI limit 10 a day". */
+export function adminMessage(who: string, patch: Partial<Pick<Profile, "status" | "aiDailyLimit">>): string {
+  const parts: string[] = [];
+  if (patch.status === "active") parts.push(`approved ${who}`);
+  else if (patch.status === "blocked") parts.push(`blocked ${who}`);
+  else if (patch.status) parts.push(`set ${who} to waiting`);
+  if (patch.aiDailyLimit != null) parts.push(`${parts.length ? "" : who + ": "}AI limit ${patch.aiDailyLimit} a day`);
+  return parts.join("; ");
+}
+
 export const clampLimit = (n: number) => Math.min(AI_LIMIT_MAX, Math.max(AI_LIMIT_MIN, Math.round(Number(n) || DEFAULT_AI_LIMIT)));
 
 /** Firebase error codes in words people understand. */
@@ -115,12 +133,13 @@ export class FakeCloud implements Cloud {
       if (saved) {
         this.users = new Map(saved.users);
         this.me = saved.me;
+        this.logs = saved.logs ?? [];
       }
     } catch { /* fresh start */ }
   }
   private save() {
     try {
-      localStorage.setItem("tripflights.fakeCloud", JSON.stringify({ users: [...this.users], me: this.me }));
+      localStorage.setItem("tripflights.fakeCloud", JSON.stringify({ users: [...this.users], me: this.me, logs: this.logs }));
     } catch { /* ignore */ }
   }
   private emit() {
@@ -139,6 +158,7 @@ export class FakeCloud implements Cloud {
     u.lastSeen = new Date().toISOString();
     u.build = this.build;
     this.emit();
+    this.log("signin", `signed in (build ${this.build})`);
   }
   async signUp(email: string, password: string, name: string) {
     const e = email.trim().toLowerCase();
@@ -153,6 +173,7 @@ export class FakeCloud implements Cloud {
     });
     this.me = uid;
     this.emit();
+    this.log("signin", "created an account");
   }
   async signInGoogle() {
     throw Object.assign(new Error("Google sign-in works in the Android app"), { code: "DEVELOPER_ERROR" });
@@ -180,10 +201,21 @@ export class FakeCloud implements Cloud {
   reportError(where: string, message: string) {
     const u = this.me ? this.users.get(this.me) : null;
     u?.errors.unshift({ time: new Date().toISOString(), build: this.build, where, message });
+    this.log("error", `${where}: ${message}`);
   }
   async savePrefs(prefs: Prefs) {
     const u = this.me ? this.users.get(this.me) : null;
     if (u) u.prefs = { ...u.prefs, ...prefs };
+  }
+  logs: LogEntry[] = [];
+  log(kind: LogKind, message: string) {
+    const u = this.me ? this.users.get(this.me) : null;
+    if (!u) return;
+    this.logs.unshift({ time: new Date().toISOString(), uid: u.uid, email: u.email, build: this.build, kind, message: message.slice(0, 500) });
+    this.save();
+  }
+  async recentLogs(max = 100) {
+    return this.logs.slice(0, max);
   }
   /** Called by the workbench's fake AI server when a request is served. */
   countAi(uid: string, tokens: number) {
@@ -198,11 +230,12 @@ export class FakeCloud implements Cloud {
   async listUsers() {
     return [...this.users.values()].map((u) => ({ ...u, admin: u.email === ADMIN_EMAIL }));
   }
-  async updateUser(uid: string, patch: Partial<Pick<Profile, "status" | "aiDailyLimit">>) {
+  async updateUser(uid: string, patch: Partial<Pick<Profile, "status" | "aiDailyLimit">>, who?: string) {
     const u = this.users.get(uid);
     if (!u) return;
     if (patch.status) u.status = patch.status;
     if (patch.aiDailyLimit != null) u.aiDailyLimit = clampLimit(patch.aiDailyLimit);
+    this.log("admin", adminMessage(who ?? u.email, { ...patch, aiDailyLimit: patch.aiDailyLimit == null ? undefined : u.aiDailyLimit }));
     if (uid === this.me) this.emit();
   }
   async userTrips(uid: string) {

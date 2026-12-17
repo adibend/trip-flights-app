@@ -338,3 +338,8 @@ table.mini td, table.mini th { padding: 3px 4px; }
 .admin h3 { font-size: 13px; margin: 10px 0 4px; }
 .admin-list { list-style: none; padding: 0; margin: 0; font-size: 13px; }
 .admin-list li { padding: 4px 0; border-top: 1px dashed var(--border); }
+
+.log-list { list-style: none; padding: 0; margin: 10px 0 0; font-size: 13px; max-height: 520px; overflow-y: auto; }
+.log-list li { padding: 8px 0; border-top: 1px solid var(--border); }
+.log-list li.lk-error b { color: var(--error); }
+.log-list li.lk-admin b { color: var(--accent); }

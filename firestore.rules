@@ -14,6 +14,16 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(uid)).data.status != 'blocked';
     }
 
+    // Activity log: people add lines about themselves; only the admin reads or clears them.
+    match /logs/{logId} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['time', 'uid', 'email', 'build', 'kind', 'message'])
+        && request.resource.data.kind in ['signin', 'search', 'ai', 'error', 'admin']
+        && request.resource.data.message is string && request.resource.data.message.size() <= 500;
+      allow read, delete: if isAdmin();
+    }
+
     match /users/{uid} {
       allow read: if isMe(uid) || isAdmin();
       allow create: if isMe(uid)

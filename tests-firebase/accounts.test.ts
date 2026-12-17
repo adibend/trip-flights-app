@@ -117,11 +117,21 @@ describe("accounts and admin on Firebase (emulators, real rules)", () => {
   it("blocking stops trip sync; deleting a trip on the phone removes it from the account", async () => {
     await friend.cloud.syncTrips([]);
     expect(await admin.cloud.userTrips(friendUid)).toEqual([]);
-    await admin.cloud.updateUser(friendUid, { status: "blocked" });
+    await admin.cloud.updateUser(friendUid, { status: "blocked" }, "friend@example.com");
     await friend.profile((x) => x.status === "blocked");
     await friend.cloud.syncTrips([{ id: "t2", name: "Blocked trip", kind: "simple", updatedAt: new Date().toISOString(), lowest: null, data: "{}" }]);
     expect(await admin.cloud.userTrips(friendUid)).toEqual([]);
     await denied(rawTripWrite(friend.cloud, friendUid));
+  });
+
+  it("the activity log: people add their own lines, only the admin reads them", async () => {
+    friend.cloud.log("search", "Tel Aviv → Warsaw: cheapest $275 (12s)");
+    await new Promise((r) => setTimeout(r, 500));
+    await denied(friend.cloud.recentLogs());
+    const logs = await admin.cloud.recentLogs();
+    expect(logs.find((l) => l.kind === "search")).toMatchObject({ email: "friend@example.com", message: "Tel Aviv → Warsaw: cheapest $275 (12s)" });
+    expect(logs.some((l) => l.kind === "admin" && l.message === "blocked friend@example.com")).toBe(true);
+    expect(logs.some((l) => l.kind === "signin")).toBe(true);
   });
 
   it("limits stay between 5 and 200", async () => {

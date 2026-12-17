@@ -17,7 +17,7 @@ import { compareUrls } from "./links";
 import { isNative, nativeHttp } from "./http";
 import { draftTrip } from "./assistant";
 import { AiError, proxyConfig, suggestHubs, type AiConfig, type AiRun } from "./ai";
-import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, FakeCloud, authMessage, today as todayIso, type Cloud, type CloudError, type CloudTrip, type Profile } from "./cloud";
+import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, FakeCloud, authMessage, today as todayIso, type Cloud, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Profile } from "./cloud";
 import { DEFAULT_RULES, DEFAULT_SOURCES, type Rules, type Sources } from "./search";
 import { daysUntil, historyChart, lastChange, shareText, sparkline, type HistoryPoint } from "./extras";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -71,7 +71,7 @@ interface State {
   authError: string;
   authNote: string;
   screen: "main" | "admin";
-  admin: { users: Profile[]; loading: boolean; error: string; open: Record<string, { trips: CloudTrip[]; errors: CloudError[] } | "loading"> };
+  admin: { users: Profile[]; loading: boolean; error: string; open: Record<string, { trips: CloudTrip[]; errors: CloudError[] } | "loading">; logs: LogEntry[]; logKind: LogKind | "all" };
   aiBusy: boolean;
   aiError: string;
   askText: string;
@@ -164,7 +164,7 @@ const state: State = {
   authError: "",
   authNote: "",
   screen: "main",
-  admin: { users: [], loading: false, error: "", open: {} },
+  admin: { users: [], loading: false, error: "", open: {}, logs: [], logKind: "all" },
   aiBusy: false,
   aiError: "",
   askText: "",
@@ -248,6 +248,10 @@ async function pullCloudTrips() {
   }
   if (added) flash(t("cloudPulled", { n: String(added) }));
   persist();
+}
+/** A line in the admin's activity log (only when signed in). */
+function logEvent(kind: LogKind, message: string) {
+  if (state.profile) void cloud().then((c) => c.log(kind, message)).catch(() => undefined);
 }
 function report(where: string, e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
@@ -1040,6 +1044,19 @@ function adminView(): string {
     <p class="muted small">${t("adminFree", { n: String(aiToday) })}</p>
     ${a.error ? `<p class="error">${esc(a.error)}</p>` : ""}
     ${a.loading && !users.length ? `<p class="muted">${t("wait")}</p>` : users.map(userCard).join("")}
+  </section>
+  ${activityCard()}`;
+}
+
+/** The activity log: newest first, filtered by kind. */
+function activityCard(): string {
+  const a = state.admin;
+  const kinds: (LogKind | "all")[] = ["all", "signin", "search", "ai", "error", "admin"];
+  const list = a.logs.filter((l) => a.logKind === "all" || l.kind === a.logKind);
+  return `<section class="card admin" id="sec-activity">
+    <h2>${t("adminActivity")}</h2>
+    <div class="seg">${kinds.map((k) => `<button data-logkind="${k}" class="${a.logKind === k ? "on" : ""}">${t(("log_" + k) as "log_all")}</button>`).join("")}</div>
+    ${list.length ? `<ul class="log-list">${list.map((l) => `<li class="lk-${l.kind}"><span class="muted small">${fmtTime(l.time)} · ${esc(l.email)}${l.build ? ` · ${t("build")} ${l.build}` : ""}</span><br><b>${t(("log_" + l.kind) as "log_all")}</b> ${esc(l.message)}</li>`).join("")}</ul>` : `<p class="muted small">${t("adminNoActivity")}</p>`}
   </section>`;
 }
 
@@ -1048,7 +1065,8 @@ async function loadAdmin() {
   state.admin.error = "";
   render();
   try {
-    state.admin.users = await (await cloud()).listUsers();
+    const c = await cloud();
+    [state.admin.users, state.admin.logs] = await Promise.all([c.listUsers(), c.recentLogs(100).catch(() => [] as LogEntry[])]);
   } catch (e) {
     state.admin.error = t("adminLoadFailed", { detail: e instanceof Error ? e.message.slice(0, 100) : String(e) });
   }
@@ -1188,6 +1206,7 @@ async function runAssistant() {
   render();
   try {
     const d = await draftTrip(nativeHttp, await aiConfig(), text);
+    logEvent("ai", `Plan with AI: "${text.slice(0, 120)}" → ${d.kind} trip ${d.name || ""}`);
     const tr = newTrip(d.kind);
     tr.name = d.name;
     tr.simple = d.simple;
@@ -1221,6 +1240,7 @@ async function runAi() {
   render();
   try {
     const run = await suggestHubs(nativeHttp, await aiConfig(), tr.multi, tr.rules, tr.multiSaved ?? null);
+    logEvent("ai", `Smart routes for ${tr.name || defaultName(tr)}: ${run.suggestions.map((x) => x.code).join(", ") || "no new cities"}`);
     (tr.x as TripExtras & { ai?: AiRun | null }).ai = run;
     if (run.suggestions.length) {
       tr.multi = { ...tr.multi, aiHubs: [...new Set([...codeList(tr.multi.aiHubs ?? ""), ...run.suggestions.map((sg) => sg.code)])].join(",") };
@@ -1542,8 +1562,12 @@ function bind() {
   on("go-admin", () => { state.screen = "admin"; state.accountOpen = false; void loadAdmin(); });
   on("admin-close", () => { state.screen = "main"; render(); });
   on("admin-refresh", () => void loadAdmin());
+  document.querySelectorAll<HTMLButtonElement>("[data-logkind]").forEach((b) => (b.onclick = () => {
+    state.admin.logKind = b.dataset.logkind as LogKind | "all";
+    render();
+  }));
   document.querySelectorAll<HTMLButtonElement>("[data-ustatus]").forEach((b) => (b.onclick = async () => {
-    await (await cloud()).updateUser(b.dataset.ustatus!, { status: b.dataset.to as "active" | "blocked" });
+    await (await cloud()).updateUser(b.dataset.ustatus!, { status: b.dataset.to as "active" | "blocked" }, state.admin.users.find((u) => u.uid === b.dataset.ustatus)?.email);
     flash(b.dataset.to === "active" ? t("adminApproved") : t("adminBlocked"));
     await loadAdmin();
   }));
@@ -1553,7 +1577,7 @@ function bind() {
   const saveLimit = async (uid: string) => {
     const inp = document.querySelector<HTMLInputElement>(`[data-ulimit="${uid}"]`);
     if (!inp) return;
-    await (await cloud()).updateUser(uid, { aiDailyLimit: Number(inp.value) });
+    await (await cloud()).updateUser(uid, { aiDailyLimit: Number(inp.value) }, state.admin.users.find((u) => u.uid === uid)?.email);
     flash(t("adminLimitSaved"));
     await loadAdmin();
   };
@@ -1728,10 +1752,12 @@ async function runSearch() {
     if (tr.kind === "simple") {
       const n = (r.simpleSaved?.outbound.length ?? 0) + (r.simpleSaved?.inbound.length ?? 0);
       state.summary = r.best != null ? t("doneSimple", { n }) : t("noneSimple");
+      logEvent("search", `${tr.name || defaultName(tr)}: ${r.best != null ? `cheapest $${Math.round(r.best)}` : "no flights"} (${Math.round((Date.now() - (state.prog?.start ?? Date.now())) / 1000)}s)`);
       say(state.summary);
     } else {
       const ok = r.multiSaved?.plans.filter((p) => p.complete).length ?? 0;
       state.summary = ok ? t("done", { n: ok }) : t("noneFound");
+      logEvent("search", `${tr.name || defaultName(tr)}: ${ok} itineraries (${Math.round((Date.now() - (state.prog?.start ?? Date.now())) / 1000)}s)`);
       say(state.summary);
       if (r.multiSaved?.rejected.length) say(t("rejectedN", { n: r.multiSaved.rejected.length }));
     }

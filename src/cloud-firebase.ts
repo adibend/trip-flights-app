@@ -11,7 +11,7 @@ import {
 } from "firebase/firestore";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import { isNative } from "./http";
-import { ADMIN_EMAIL, DEFAULT_AI_LIMIT, clampLimit, toProfile, type Cloud, type CloudError, type CloudTrip, type Prefs, type Profile, type Status } from "./cloud";
+import { ADMIN_EMAIL, DEFAULT_AI_LIMIT, adminMessage, clampLimit, toProfile, type Cloud, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Prefs, type Profile, type Status } from "./cloud";
 
 // Public project identifiers (not secrets): access is controlled by firestore.rules.
 const FIREBASE = {
@@ -77,6 +77,7 @@ export class FirebaseCloud implements Cloud {
             await updateDoc(ref, { status: "active" });
           }
         }
+        this.log("signin", `signed in (build ${this.build})`);
         this.unsub = onSnapshot(ref, (s) => {
           const p = toProfile(u.uid, s.data() ?? {});
           p.verified = u.emailVerified;
@@ -162,7 +163,18 @@ export class FirebaseCloud implements Cloud {
     const clean = Object.fromEntries(Object.entries(prefs).filter(([, v]) => v != null));
     await updateDoc(doc(this.db, "users", u.uid), Object.fromEntries(Object.entries(clean).map(([k, v]) => [`prefs.${k}`, v])));
   }
+  log(kind: LogKind, message: string) {
+    const u = this.user;
+    if (!u) return;
+    addDoc(collection(this.db, "logs"), { time: new Date().toISOString(), uid: u.uid, email: (u.email ?? "").toLowerCase(), build: this.build, kind, message: message.slice(0, 500) })
+      .catch(() => undefined);
+  }
+  async recentLogs(max = 100) {
+    const s = await getDocs(query(collection(this.db, "logs"), orderBy("time", "desc"), limit(max)));
+    return s.docs.map((d) => d.data() as LogEntry);
+  }
   reportError(where: string, message: string) {
+    this.log("error", `${where}: ${message}`);
     const u = this.user;
     if (!u) return;
     addDoc(collection(this.db, "users", u.uid, "errors"), { time: new Date().toISOString(), build: this.build, where, message: message.slice(0, 500) })
@@ -173,10 +185,11 @@ export class FirebaseCloud implements Cloud {
     const s = await getDocs(collection(this.db, "users"));
     return s.docs.map((d) => toProfile(d.id, d.data())).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
   }
-  async updateUser(uid: string, patch: Partial<Pick<Profile, "status" | "aiDailyLimit">>) {
+  async updateUser(uid: string, patch: Partial<Pick<Profile, "status" | "aiDailyLimit">>, who?: string) {
     const p: Record<string, unknown> = { ...patch };
     if (p.aiDailyLimit != null) p.aiDailyLimit = clampLimit(Number(p.aiDailyLimit));
     await updateDoc(doc(this.db, "users", uid), p);
+    this.log("admin", adminMessage(who ?? uid, p as Partial<Pick<Profile, "status" | "aiDailyLimit">>));
   }
   async userTrips(uid: string) {
     const s = await getDocs(collection(this.db, "users", uid, "trips"));
