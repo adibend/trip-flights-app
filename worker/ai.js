@@ -53,6 +53,10 @@ export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
+    // The download page and APK are static files published with each version; before the first one,
+    // send visitors to the GitHub download instead of a bare "not found".
+    if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/trip-flights.apk"))
+      return Response.redirect("https://github.com/adibend/trip-flights-app/releases/latest/download/trip-flights.apk", 302);
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, key: Boolean(env.GROQ_API_KEY) });
     if (request.method !== "POST" || url.pathname !== "/chat") return json({ error: "not_found" }, 404);
     if (!env.GROQ_API_KEY) return json({ error: "not_configured" }, 503);
