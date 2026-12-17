@@ -1,7 +1,8 @@
 name: Build, test and publish APK
 
-# Every push to main is built and fully tested. A version is published only when it's tagged
-# (git tag v2.0.0 && git push --tags): see CHANGELOG.md for what goes into each version.
+# Every push to main is built and fully tested. A version is published only on request: a v* tag
+# (git tag v2.0.0 && git push --tags), or a commit on main whose first line is "Release v2.0.0".
+# See CHANGELOG.md for what goes into each version.
 on:
   push:
     branches: [ main ]
@@ -19,8 +20,6 @@ concurrency:
 
 env:
   VITE_BUILD: ${{ github.run_number }}
-  APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'dev' }}
-  VITE_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'dev' }}
 
 jobs:
   ai-server:
@@ -65,6 +64,18 @@ jobs:
     env:
       VITE_AI_URL: ${{ needs.ai-server.outputs.url }}
     steps:
+      - name: Version (dev, or the version being released)
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          v=dev
+          case "$GITHUB_REF" in refs/tags/v*) v="$GITHUB_REF_NAME";; esac
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            first=$(printf '%s\n' "$MSG" | head -1)
+            case "$first" in "Release v"*) v=$(printf '%s' "$first" | awk '{print $2}');; esac
+          fi
+          echo "version: $v"
+          { echo "APP_VERSION=$v"; echo "VITE_VERSION=$v"; } >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -128,6 +139,18 @@ jobs:
     if: ${{ !cancelled() && needs.web.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - name: Version (dev, or the version being released)
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          v=dev
+          case "$GITHUB_REF" in refs/tags/v*) v="$GITHUB_REF_NAME";; esac
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            first=$(printf '%s\n' "$MSG" | head -1)
+            case "$first" in "Release v"*) v=$(printf '%s' "$first" | awk '{print $2}');; esac
+          fi
+          echo "version: $v"
+          { echo "APP_VERSION=$v"; echo "VITE_VERSION=$v"; } >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -249,11 +272,23 @@ jobs:
   release:
     name: Publish APK
     needs: [ android, emulator, firebase ]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v')) }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Version (dev, or the version being released)
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          v=dev
+          case "$GITHUB_REF" in refs/tags/v*) v="$GITHUB_REF_NAME";; esac
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            first=$(printf '%s\n' "$MSG" | head -1)
+            case "$first" in "Release v"*) v=$(printf '%s' "$first" | awk '{print $2}');; esac
+          fi
+          echo "version: $v"
+          { echo "APP_VERSION=$v"; echo "VITE_VERSION=$v"; } >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
         with:
           name: apk
