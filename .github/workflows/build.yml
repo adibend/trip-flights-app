@@ -39,9 +39,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
+      - run: npm ci
       - name: Deploy
         id: deploy
         if: github.event_name != 'pull_request'
+        env:
+          ADMIN_IPS: ${{ secrets.ADMIN_IPS }}
         run: |
           missing=""
           [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
@@ -51,31 +55,7 @@ jobs:
             echo "::warning::Shared AI not deployed. Missing repository secrets:$missing"
             exit 0
           fi
-          # Keep the published app download while the new code goes out.
-          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers"
-          sub=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/subdomain" | jq -r '.result.subdomain // empty')
-          if [ -z "$sub" ]; then
-            # First deploy: register the account's free workers.dev address (adibend.workers.dev, or a variant if taken).
-            for name in adibend adibend-trips tripflights-adibend; do
-              ok=$(curl -s -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "content-type: application/json" "$api/subdomain" -d "{\"subdomain\":\"$name\"}" | jq -r '.success')
-              [ "$ok" = true ] && { sub=$name; echo "Registered $name.workers.dev"; break; }
-            done
-          fi
-          mkdir -p dl
-          if [ -n "$sub" ]; then
-            for f in trip-flights.apk version.json index.html; do curl -sf -o "dl/$f" "https://trip-flights-ai.$sub.workers.dev/$f" || rm -f "dl/$f"; done
-          fi
-          assets=""; [ -n "$(ls dl)" ] && assets="--assets dl"
-          npx --yes wrangler@4 deploy worker/ai.js --name trip-flights-ai --compatibility-date 2026-12-01 $assets | tee deploy.log
-          curl -s -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "content-type: application/json" "$api/scripts/trip-flights-ai/subdomain" -d '{"enabled":true}' >/dev/null || true
-          printf '%s' "$GROQ_API_KEY" | npx --yes wrangler@4 secret put GROQ_API_KEY --name trip-flights-ai
-          url=$(grep -oE 'https://trip-flights-ai\.[a-z0-9-]+\.workers\.dev' deploy.log | head -1)
-          [ -n "$url" ] || { [ -n "$sub" ] && url="https://trip-flights-ai.$sub.workers.dev"; }
-          [ -n "$url" ] || { echo "::error::Couldn't read the Worker address - open Workers & Pages in Cloudflare once to create your workers.dev subdomain"; exit 1; }
-          sleep 5
-          curl -sf "$url/health" | tee health.json
-          grep -q '"key":true' health.json || { echo "::error::The AI server has no Groq key"; exit 1; }
-          echo "url=$url" >> "$GITHUB_OUTPUT"
+          bash .github/deploy-worker.sh
 
   web:
     name: Unit tests + web build
@@ -311,21 +291,21 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Publish the download page and update check on the app's server
+          cache: npm
+          cache-dependency-path: src-repo/package-lock.json
+      - name: Publish the download page, update check and admin page on the app's server
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_IPS: ${{ secrets.ADMIN_IPS }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::Download server not updated: add the Cloudflare secrets"; exit 0
           fi
-          mkdir -p dl
-          cp trip-flights.apk version.json dl/
-          sed "s/{{BUILD}}/${GITHUB_RUN_NUMBER}/g" src-repo/worker/download.html > dl/index.html
+          mkdir -p release-files
+          cp trip-flights.apk version.json release-files/
+          sed "s/{{BUILD}}/${APP_VERSION#v} (build ${GITHUB_RUN_NUMBER})/g" src-repo/worker/download.html > release-files/index.html
           cd src-repo
-          npx --yes wrangler@4 deploy worker/ai.js --name trip-flights-ai --compatibility-date 2026-12-01 --assets ../dl | tee ../deploy.log
-          url=$(grep -oE 'https://trip-flights-ai\.[a-z0-9-]+\.workers\.dev' ../deploy.log | head -1)
-          sleep 5
-          curl -sf "$url/version.json" | grep -q "\"build\": ${GITHUB_RUN_NUMBER}" || { echo "::error::version.json not served"; exit 1; }
-          curl -sfI "$url/trip-flights.apk" | head -1
-          echo "### Download: $url" >> "$GITHUB_STEP_SUMMARY"
+          npm ci
+          bash .github/deploy-worker.sh ../release-files
+          curl -sf "https://trip-flights-ai.$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r .result.subdomain).workers.dev/version.json" | grep -q "\"build\": ${GITHUB_RUN_NUMBER}" || { echo "::error::version.json not served"; exit 1; }

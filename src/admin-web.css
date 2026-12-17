@@ -1,0 +1,20 @@
+/* web admin page: wide layout for a computer screen */
+body { background: var(--surface-0); }
+.aw-narrow { max-width: 420px; margin: 48px auto; padding: 0 16px; }
+.aw-wide { max-width: 1200px; margin: 0 auto; padding: 24px; }
+.aw-title { font-size: 22px; font-weight: 800; margin: 0 0 6px; color: var(--text-primary); }
+.aw-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.aw-head .sp { flex: 1; }
+.aw-kpis { grid-template-columns: repeat(6, 1fr); }
+.aw-table { overflow-x: auto; padding: 0; }
+.aw-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.aw-table th { text-align: start; font-size: 12px; color: var(--text-secondary); font-weight: 700; padding: 12px; border-bottom: 1px solid var(--border); }
+.aw-table td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.aw-table tr.pending td { background: color-mix(in srgb, var(--boarding) 10%, transparent); }
+.aw-table .warn { color: var(--series-2); font-weight: 700; }
+.aw-act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.aw-act .limit { display: inline-flex; gap: 6px; align-items: center; }
+.aw-act .limit input { width: 64px; font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-0); color: var(--text-primary); }
+.aw-det td { background: var(--surface-0); }
+.aw-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 700px) { .aw-kpis { grid-template-columns: repeat(3, 1fr); } .aw-cols { grid-template-columns: 1fr; } }

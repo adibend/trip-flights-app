@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Deploys the app's Cloudflare server (wrangler.toml): AI proxy, download page/APK and /admin.
+# Usage: deploy-worker.sh [folder with trip-flights.apk, version.json, index.html]
+# Without a folder the files already published are kept. Needs CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID; GROQ_API_KEY and ADMIN_IPS are (re)set as server secrets when given.
+set -euo pipefail
+api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers"
+auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+sub=$(curl -s "${auth[@]}" "$api/subdomain" | jq -r '.result.subdomain // empty')
+if [ -z "$sub" ]; then
+  # First deploy: register the account's free workers.dev address (adibend.workers.dev, or a variant if taken).
+  for name in adibend adibend-trips tripflights-adibend; do
+    ok=$(curl -s -X PUT "${auth[@]}" -H "content-type: application/json" "$api/subdomain" -d "{\"subdomain\":\"$name\"}" | jq -r '.success')
+    [ "$ok" = true ] && { sub=$name; echo "Registered $name.workers.dev"; break; }
+  done
+fi
+[ -n "$sub" ] || { echo "::error::No workers.dev subdomain for this Cloudflare account"; exit 1; }
+url="https://trip-flights-ai.$sub.workers.dev"
+
+rm -rf dl && mkdir -p dl
+for f in trip-flights.apk version.json index.html; do
+  if [ -n "${1:-}" ]; then
+    [ -f "$1/$f" ] && cp "$1/$f" dl/
+  else
+    # keep what's published (only real files, not the fallback redirect)
+    code=$(curl -s -o "dl/$f" -w '%{http_code}' "$url/$f" || true)
+    [ "$code" = 200 ] || rm -f "dl/$f"
+  fi
+done
+npm run build:admin >/dev/null
+cp -r dist-admin dl/admin
+
+npx --yes wrangler@4 deploy | tee deploy.log
+curl -s -X POST "${auth[@]}" -H "content-type: application/json" "$api/scripts/trip-flights-ai/subdomain" -d '{"enabled":true}' >/dev/null || true
+[ -n "${GROQ_API_KEY:-}" ] && printf '%s' "$GROQ_API_KEY" | npx --yes wrangler@4 secret put GROQ_API_KEY --name trip-flights-ai
+[ -n "${ADMIN_IPS:-}" ] && printf '%s' "$ADMIN_IPS" | npx --yes wrangler@4 secret put ADMIN_IPS --name trip-flights-ai
+[ -n "${ADMIN_IPS:-}" ] || echo "::warning::No ADMIN_IPS secret: the web admin page refuses every visitor until it's set"
+
+sleep 5
+curl -sf "$url/health" | tee health.json; echo
+grep -q '"key":true' health.json || { echo "::error::The AI server has no Groq key"; exit 1; }
+code=$(curl -s -o /dev/null -w '%{http_code}' "$url/admin/")
+[ "$code" = 403 ] || { echo "::error::/admin answered $code to the CI machine (expected 403: not the home network)"; exit 1; }
+echo "url=$url" >> "${GITHUB_OUTPUT:-/dev/null}"
+echo "### Server: $url (admin page home-IP only)" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

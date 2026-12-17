@@ -1,7 +1,7 @@
 // Firebase implementation of Cloud. Loaded only when someone opens the account screen or is signed in.
 import { initializeApp } from "firebase/app";
 import {
-  GoogleAuthProvider, connectAuthEmulator, createUserWithEmailAndPassword, inMemoryPersistence, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged,
+  GoogleAuthProvider, browserPopupRedirectResolver, connectAuthEmulator, signInWithPopup, createUserWithEmailAndPassword, inMemoryPersistence, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged,
   sendEmailVerification, sendPasswordResetEmail, signInWithCredential, signInWithEmailAndPassword, signOut, updateProfile,
   type Auth, type User,
 } from "firebase/auth";
@@ -39,7 +39,11 @@ export class FirebaseCloud implements Cloud {
   constructor(private build: number, emulator = import.meta.env.VITE_FIREBASE_EMULATOR ?? "", appName?: string) {
     const app = initializeApp(FIREBASE, appName);
     // indexedDB persistence keeps people signed in and avoids popup helpers that a WebView lacks.
-    this.auth = initializeAuth(app, { persistence: typeof indexedDB === "undefined" ? inMemoryPersistence : indexedDBLocalPersistence });
+    this.auth = initializeAuth(app, {
+      persistence: typeof indexedDB === "undefined" ? inMemoryPersistence : indexedDBLocalPersistence,
+      // Pop-up Google sign-in for the web admin page; the Android app uses the native account picker.
+      ...(typeof window !== "undefined" && !isNative() ? { popupRedirectResolver: browserPopupRedirectResolver } : {}),
+    });
     this.db = getFirestore(app);
     if (emulator) {
       connectAuthEmulator(this.auth, `http://${emulator}:9099`, { disableWarnings: true });
@@ -96,7 +100,10 @@ export class FirebaseCloud implements Cloud {
   }
   async signInGoogle() {
     // Native Google account picker, then the same sign-in in the web SDK (skipNativeAuth).
-    if (!isNative()) throw new Error("Google sign-in works in the Android app");
+    if (!isNative()) {
+      await signInWithPopup(this.auth, new GoogleAuthProvider());
+      return;
+    }
     const r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true });
     const idToken = r.credential?.idToken;
     if (!idToken) throw new Error("no Google token");

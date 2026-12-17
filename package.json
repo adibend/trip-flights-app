@@ -10,6 +10,7 @@
     "test:firebase": "npx --yes firebase-tools@16 emulators:exec --only auth,firestore --project trip-flights \"vitest run -c vitest.firebase.config.ts\"",
     "preview": "vite preview",
     "workbench": "node scripts/workbench.mjs",
+    "build:admin": "vite build -c vite.admin.config.ts",
     "lint": "oxlint --deny-warnings src tests tests-firebase",
     "postinstall": "node scripts/patch-background-runner.cjs"
   },

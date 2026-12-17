@@ -46,6 +46,16 @@ export async function verifyToken(token, now = Date.now() / 1000, getKeys = goog
   return claims;
 }
 
+/** True when the visitor's IP is in the comma-separated list (exact, or a prefix ending in "*"). */
+export function ipAllowed(ip, list) {
+  if (!ip || !list) return false;
+  return String(list).split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)
+    .some((e) => (e.endsWith("*") ? ip.toLowerCase().startsWith(e.slice(0, -1)) : ip.toLowerCase() === e));
+}
+const deniedPage = (ip) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not available</title>
+<body style="font-family:system-ui,sans-serif;max-width:420px;margin:15vh auto;padding:0 20px;color:#131a33"><h1 style="font-size:22px">Not available from this network</h1>
+<p>The admin page only opens from the admin's home network.</p><p style="color:#5a6482;font-size:13px">Your address: ${ip.replace(/[^0-9a-fA-F:.]/g, "")}</p></body>`;
+
 const fsUrl = (uid) => `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/users/${uid}`;
 const val = (f) => (f ? f.stringValue ?? (f.integerValue != null ? Number(f.integerValue) : f.booleanValue ?? f.doubleValue) : undefined);
 
@@ -53,6 +63,20 @@ export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
+    // Web admin page: only from the admin's home IP (repository secret ADMIN_IPS, comma separated;
+    // an entry ending in "*" matches a prefix, e.g. an IPv6 network "2a02:14f:1:2:*").
+    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) {
+      const ip = request.headers.get("cf-connecting-ip") || "";
+      if (!ipAllowed(ip, env.ADMIN_IPS)) return new Response(deniedPage(ip), { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      if (url.pathname === "/admin") return Response.redirect(new URL("/admin/", url).toString(), 302);
+      const r = await env.ASSETS.fetch(request);
+      const h = new Headers(r.headers);
+      h.set("cache-control", "no-store");
+      h.set("x-robots-tag", "noindex");
+      return new Response(r.body, { status: r.status, headers: h });
+    }
+    // Shows the caller their own public IP, to put into ADMIN_IPS.
+    if (request.method === "GET" && url.pathname === "/my-ip") return json({ ip: request.headers.get("cf-connecting-ip") || "" });
     // The download page and APK are static files published with each version; before the first one,
     // send visitors to the GitHub download instead of a bare "not found".
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/trip-flights.apk"))

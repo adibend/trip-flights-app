@@ -85,3 +85,27 @@ describe("AI server", () => {
     expect((await worker.fetch(await req(await token({})), {})).status).toBe(503);
   });
 });
+
+describe("admin page IP lock", () => {
+  it("lets in only listed IPs or prefixes", async () => {
+    const { ipAllowed } = await import("../worker/ai.js");
+    expect(ipAllowed("84.229.10.20", "84.229.10.20")).toBe(true);
+    expect(ipAllowed("84.229.10.21", "84.229.10.20")).toBe(false);
+    expect(ipAllowed("2a02:14f:1:2:aaaa::1", "84.229.10.20, 2a02:14f:1:2:*")).toBe(true);
+    expect(ipAllowed("2a02:14f:1:3::1", "2a02:14f:1:2:*")).toBe(false);
+    expect(ipAllowed("84.229.10.20", "")).toBe(false);
+    expect(ipAllowed("", "84.229.10.20")).toBe(false);
+  });
+  it("refuses /admin from other networks and serves it from home", async () => {
+    const assets = { fetch: vi.fn(async () => new Response("<html>admin</html>", { headers: { "content-type": "text/html" } })) };
+    const req = (ip) => new Request("https://x.workers.dev/admin/", { headers: { "cf-connecting-ip": ip } });
+    const away = await worker.fetch(req("1.2.3.4"), { ADMIN_IPS: "84.229.10.20", ASSETS: assets });
+    expect(away.status).toBe(403);
+    expect(await away.text()).toContain("Not available from this network");
+    expect(assets.fetch).not.toHaveBeenCalled();
+    const home = await worker.fetch(req("84.229.10.20"), { ADMIN_IPS: "84.229.10.20", ASSETS: assets });
+    expect(home.status).toBe(200);
+    expect(home.headers.get("cache-control")).toBe("no-store");
+    expect((await worker.fetch(req("84.229.10.20"), { ASSETS: assets })).status).toBe(403); // no list: nobody
+  });
+});
