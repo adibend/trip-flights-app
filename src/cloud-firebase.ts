@@ -129,9 +129,11 @@ export class FirebaseCloud implements Cloud {
     if (!u || this.status === "blocked") return;
     const ids = new Set(trips.map((t) => t.id));
     for (const t of trips) {
-      if (this.sent.get(t.id) === t.data) continue;
+      // Everything but the time stamp decides whether the trip changed (a rename alone counts).
+      const sig = JSON.stringify([t.name, t.kind, t.lowest, t.data]);
+      if (this.sent.get(t.id) === sig) continue;
       await setDoc(doc(this.db, "users", u.uid, "trips", t.id), t);
-      this.sent.set(t.id, t.data);
+      this.sent.set(t.id, sig);
     }
     for (const id of Array.from(this.sent.keys())) {
       if (ids.has(id)) continue;
@@ -144,7 +146,7 @@ export class FirebaseCloud implements Cloud {
     const u = this.user;
     if (!u) return [];
     const list = await this.userTrips(u.uid);
-    list.forEach((t) => this.sent.set(t.id, t.data));
+    list.forEach((t) => this.sent.set(t.id, JSON.stringify([t.name, t.kind, t.lowest, t.data])));
     return list;
   }
   async savePrefs(prefs: Prefs) {
