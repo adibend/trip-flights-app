@@ -3,6 +3,10 @@
 Every push to `main` is built and tested; only tagged versions are published to phones.
 Major versions bundle a set of features that are switched on together.
 
+## v2.0.2
+Fix: phones can now reach the account database ("client is offline").
+- The app routed every web request through Android's own networking, which broke the database connection. Flight searches, AI and update checks still use Android networking directly; the database now uses the normal connection.
+
 ## v2.0.1
 Fix: on phones, accounts now reach the database.
 - The Android app couldn't connect to the account database, so new people never appeared in the admin dashboard, the admin saw 0 users, and the activity log stayed empty. The app now uses a connection that works inside Android apps.
