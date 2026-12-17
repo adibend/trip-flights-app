@@ -76,8 +76,20 @@ for i in $(seq 1 15); do [ "$(field aiDailyLimit)" = 10 ] && break; sleep 2; don
 echo "limit: friend's daily AI limit is 10"
 
 # --- the friend's trips and errors
-tap_after "friend@example.com" "Trips and errors" || fail "friend's details button"
-wait_for_text "Google refused the requests" adm-details.xml || fail "friend's error report not shown"
+# The list redraws after each change, which can swallow a tap: try up to 3 times.
+shown=""
+for attempt in 1 2 3; do
+  sleep 2
+  tap_after "friend@example.com" "Trips and errors" || fail "friend's details button"
+  for i in $(seq 1 8); do
+    dump adm-details.xml
+    if grep -q "Google refused the requests" "$OUT/adm-details.xml"; then shown=1; break; fi
+    sleep 2
+  done
+  [ -n "$shown" ] && break
+  echo "details not open yet (attempt $attempt)"
+done
+[ -n "$shown" ] || fail "friend's error report not shown"
 grep -q "Tel Aviv to Warsaw" "$OUT/adm-details.xml" || fail "friend's trip not shown"
 adb exec-out screencap -p > "$OUT/screen-admin-details.png"
 
