@@ -76,7 +76,7 @@ for i in $(seq 1 15); do [ "$(field aiDailyLimit)" = 10 ] && break; sleep 2; don
 echo "limit: friend's daily AI limit is 10"
 
 # --- the friend's trips and errors
-tap_visible "Trips and errors" || fail "details button"
+tap_after "friend@example.com" "Trips and errors" || fail "friend's details button"
 wait_for_text "Google refused the requests" adm-details.xml || fail "friend's error report not shown"
 grep -q "Tel Aviv to Warsaw" "$OUT/adm-details.xml" || fail "friend's trip not shown"
 adb exec-out screencap -p > "$OUT/screen-admin-details.png"

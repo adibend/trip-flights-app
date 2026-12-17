@@ -88,6 +88,40 @@ PY
   for _ in 1 2 3 4 5 6; do adb shell input keyevent KEYCODE_DEL; done
   adb shell input text "$3"
 }
+tap_after() { # scrolls until a node with text $2 is on screen BELOW the node containing $1 (e.g. a person's card), then taps it
+  for i in $(seq 1 30); do
+    dump ui-after.xml
+    pos=$(python3 - "$OUT/ui-after.xml" "$1" "$2" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+nodes = list(root.iter("node"))
+h = max(int(re.findall(r"\d+", n.get("bounds"))[3]) for n in nodes)
+anchor = None
+for n in nodes:
+    if sys.argv[2] in (n.get("text") or ""):
+        anchor = int(re.findall(r"\d+", n.get("bounds"))[1])
+        break
+if anchor is not None:
+    for n in nodes:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        if (n.get("text") or "").strip() == sys.argv[3] and y1 > anchor:
+            if y2 < h - max(20, h // 7) and y2 > y1:
+                print((x1 + x2) // 2, (y1 + y2) // 2)
+            else:
+                print("scroll")
+            break
+    else:
+        print("scroll")
+else:
+    print("scroll")
+PY
+)
+    if [ -n "$pos" ] && [ "$pos" != scroll ]; then adb shell input tap $pos; return 0; fi
+    adb shell input swipe 540 1500 540 900 300
+    sleep 1
+  done
+  return 1
+}
 tap_last() { # taps the last node whose text is exactly $1 (e.g. a button below a heading with the same words)
   python3 - "$OUT/$2" "$1" <<'PY' | { read -r x y && adb shell input tap "$x" "$y"; }
 import re, sys, xml.etree.ElementTree as ET
