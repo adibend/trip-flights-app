@@ -339,6 +339,15 @@ table.mini td, table.mini th { padding: 3px 4px; }
 .admin-list { list-style: none; padding: 0; margin: 0; font-size: 13px; }
 .admin-list li { padding: 4px 0; border-top: 1px dashed var(--border); }
 
+.rel-list, .run-list { list-style: none; padding: 0; margin: 6px 0 12px; font-size: 14px; }
+.rel-list li, .run-list li { padding: 8px 0; border-top: 1px solid var(--border); }
+.rel-notes { white-space: pre-line; margin: 4px 0; }
+.run-list a { color: inherit; text-decoration: none; display: block; }
+.run-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 6px; background: var(--muted, #8892a6); }
+.run-passed .run-dot { background: #2fbf71; }
+.run-failed .run-dot { background: var(--error, #e5484d); }
+.run-running .run-dot { background: #f5a524; }
+#sec-releases h3 { font-size: 15px; margin: 14px 0 0; }
 .log-list { list-style: none; padding: 0; margin: 10px 0 0; font-size: 13px; max-height: 520px; overflow-y: auto; }
 .log-list li { padding: 8px 0; border-top: 1px solid var(--border); }
 .log-list li.lk-error b { color: var(--error); }

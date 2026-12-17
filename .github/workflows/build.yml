@@ -310,7 +310,7 @@ jobs:
           awk -v v="## $APP_VERSION" 'index($0, v) == 1 {on=1; next} /^## / {on=0} on' CHANGELOG.md > section.md
           printf '\n\nBuild %s (%s). Every action checked on the workbench, on the Firebase emulators and on an Android 14 emulator. On your phone: download trip-flights.apk and open it to install; installed apps show an Update button for new versions.\n' "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::7}" >> section.md
           notes="$(cat section.md)"
-          gh release create "$APP_VERSION" trip-flights.apk --title "Trip Flights ${APP_VERSION#v}" --notes "$notes" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" || true
+          gh release create "$APP_VERSION" trip-flights.apk --title "Trip Flights ${APP_VERSION#v} (build ${GITHUB_RUN_NUMBER})" --notes "$notes" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" || true
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload latest $files --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit latest --title "Trip Flights ${APP_VERSION#v} (build ${GITHUB_RUN_NUMBER})" --notes "$notes" --repo "$GITHUB_REPOSITORY"

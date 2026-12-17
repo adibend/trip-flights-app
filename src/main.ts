@@ -1,4 +1,5 @@
 import "@fontsource-variable/manrope";
+import { RELEASE_LABELS_EN, RELEASE_LABELS_HE, fetchReleases, fetchRuns, releasesCard, type BuildRun, type Release } from "./releases";
 import "./style.css";
 import { Browser } from "@capacitor/browser";
 import { getLang, setLang, shortDate, t, usd, type Lang } from "./i18n";
@@ -71,7 +72,7 @@ interface State {
   authError: string;
   authNote: string;
   screen: "main" | "admin";
-  admin: { users: Profile[]; loading: boolean; error: string; open: Record<string, { trips: CloudTrip[]; errors: CloudError[] } | "loading">; logs: LogEntry[]; logKind: LogKind | "all" };
+  admin: { users: Profile[]; loading: boolean; error: string; open: Record<string, { trips: CloudTrip[]; errors: CloudError[] } | "loading">; logs: LogEntry[]; logKind: LogKind | "all"; rel: { releases: Release[]; runs: BuildRun[]; error: string; loading: boolean } };
   aiBusy: boolean;
   aiError: string;
   askText: string;
@@ -164,7 +165,7 @@ const state: State = {
   authError: "",
   authNote: "",
   screen: "main",
-  admin: { users: [], loading: false, error: "", open: {}, logs: [], logKind: "all" },
+  admin: { users: [], loading: false, error: "", open: {}, logs: [], logKind: "all", rel: { releases: [], runs: [], error: "", loading: false } },
   aiBusy: false,
   aiError: "",
   askText: "",
@@ -1047,7 +1048,8 @@ function adminView(): string {
     ${a.error ? `<p class="error">${esc(a.error)}</p>` : ""}
     ${a.loading && !users.length ? `<p class="muted">${t("wait")}</p>` : users.map(userCard).join("")}
   </section>
-  ${activityCard()}`;
+  ${activityCard()}
+  ${releasesCard(state.admin.rel, getLang() === "he" ? RELEASE_LABELS_HE : RELEASE_LABELS_EN, (x) => esc(String(x ?? "")), fmtTime, state.admin.users.filter((u) => u.build > 0).map((u) => ({ name: u.name || u.email, build: u.build })))}`;
 }
 
 /** The activity log: newest first, filtered by kind. */
@@ -1062,7 +1064,21 @@ function activityCard(): string {
   </section>`;
 }
 
+async function loadReleases() {
+  const r = state.admin.rel;
+  r.loading = true;
+  try {
+    [r.releases, r.runs] = await Promise.all([fetchReleases(), fetchRuns()]);
+    r.error = "";
+  } catch (e) {
+    r.error = e instanceof Error ? e.message : String(e);
+  }
+  r.loading = false;
+  render();
+}
+
 async function loadAdmin() {
+  void loadReleases();
   state.admin.loading = true;
   state.admin.error = "";
   render();

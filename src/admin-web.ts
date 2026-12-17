@@ -5,6 +5,7 @@ import "./style.css";
 import "./admin-web.css";
 import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, authMessage, today, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Profile } from "./cloud";
 import { FirebaseCloud } from "./cloud-firebase";
+import { RELEASE_LABELS_EN, fetchReleases, fetchRuns, releasesCard, type BuildRun, type Release } from "./releases";
 
 const root = document.getElementById("admin")!;
 const cloud = new FirebaseCloud(0);
@@ -30,7 +31,8 @@ const state: {
   email: string;
   logs: LogEntry[];
   logKind: LogKind | "all";
-} = { me: null, users: [], open: {}, error: "", note: "", busy: false, email: "", logs: [], logKind: "all" };
+  rel: { releases: Release[]; runs: BuildRun[]; error: string; loading: boolean };
+} = { me: null, users: [], open: {}, error: "", note: "", busy: false, email: "", logs: [], logKind: "all", rel: { releases: [], runs: [], error: "", loading: false } };
 
 const isAdmin = () => !!state.me && state.me.email === ADMIN_EMAIL && state.me.verified;
 
@@ -96,6 +98,7 @@ function dashboard(): string {
       <tbody>${users.map(row).join("")}</tbody>
     </table></section>
     ${activity()}
+    ${releasesCard(state.rel, RELEASE_LABELS_EN, esc, when, state.users.filter((u) => u.build > 0).map((u) => ({ name: u.name || u.email, build: u.build })))}
   </main>`;
 }
 
@@ -126,7 +129,19 @@ function render() {
   bind();
 }
 
+async function loadReleases() {
+  state.rel.loading = true;
+  try {
+    [state.rel.releases, state.rel.runs] = await Promise.all([fetchReleases(), fetchRuns()]);
+    state.rel.error = "";
+  } catch (e) {
+    state.rel.error = `Couldn't load releases: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  state.rel.loading = false;
+}
+
 async function load() {
+  void loadReleases().then(render);
   try {
     [state.users, state.logs] = await Promise.all([cloud.listUsers(), cloud.recentLogs(200).catch(() => [] as LogEntry[])]);
     state.error = "";

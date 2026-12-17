@@ -139,6 +139,17 @@ await ctx.route("**/*", async (route) => {
   if (url.includes("be.wizzair.com") && url.includes("timetableV2")) { calls.wizz++; return json(wizz(JSON.parse(route.request().postData()))); }
   if (url.includes("wizzair.com")) return route.fulfill({ status: 200, headers: cors, body: "<html>be.wizzair.com/29.14.0/Api</html>" });
   if (url.includes("ryanair.com/api/farfnd")) { calls.ryanair++; const r = ryanair(url); return r ? json(r) : json({ message: "no route" }, 404); }
+  if (url.startsWith("https://api.github.com/repos/adibend/trip-flights-app/releases")) {
+    return json([
+      { tag_name: "latest", name: "Trip Flights 2.0.1 (build 58)", body: "", published_at: "2026-12-17T13:40:00Z", html_url: "https://github.com/x/latest", assets: [] },
+      { tag_name: "v2.0.1", name: "Trip Flights 2.0.1 (build 58)", body: "Fix: on phones, accounts now reach the database.", published_at: "2026-12-17T13:40:00Z", html_url: "https://github.com/x/v2.0.1", assets: [{ name: "trip-flights.apk", browser_download_url: "https://github.com/x/v2.0.1/trip-flights.apk" }] },
+      { tag_name: "v2.0.0", name: "Trip Flights 2.0.0", body: "Accounts and a personal app.", published_at: "2026-12-17T11:30:00Z", html_url: "https://github.com/x/v2.0.0", assets: [] },
+    ]);
+  }
+  if (url.startsWith("https://api.github.com/repos/adibend/trip-flights-app/actions/runs")) {
+    const run = (n, msg, conclusion, status = "completed") => ({ run_number: n, head_commit: { message: msg }, status, conclusion, head_branch: "main", created_at: "2026-12-17T12:00:00Z", run_started_at: "2026-12-17T12:00:00Z", updated_at: "2026-12-17T12:48:00Z", html_url: `https://github.com/x/runs/${n}` });
+    return json({ workflow_runs: [run(59, "Admin: releases and builds", null, "in_progress"), run(58, "Release v2.0.1\n\nAndroid fix", "success"), run(57, "Release v2.0.1", "failure"), run(55, "Release v2.0.0", "success")] });
+  }
   if (url.startsWith("https://ai.workbench.test/chat")) {
     // Stand-in for worker/ai.js: checks the account in the app's fake cloud, counts the request.
     const auth = route.request().headers()["authorization"] || "";
@@ -442,6 +453,12 @@ await step("Admin: sees everyone, approves, sets a limit, reads trips and errors
   await page.locator('[data-logkind="admin"]').click();
   await page.locator("#sec-activity .log-list", { hasText: "approved cousin@example.com" }).waitFor();
   await page.locator('[data-logkind="all"]').click();
+  const rel = page.locator("#sec-releases");
+  await rel.locator(".rel-list", { hasText: "2.0.1" }).waitFor();
+  const relText = await rel.innerText();
+  expect(/2\.0\.1\s+build 58/.test(relText) && /2\.0\.0\s+build 55/.test(relText), `releases: ${relText.replace(/\n/g, " ")}`);
+  expect(/build 59 running/.test(relText) && /build 57 failed · release/.test(relText), `builds: ${relText.replace(/\n/g, " ")}`);
+  await rel.screenshot({ path: `${OUT}/admin-releases.png` });
   await page.locator("#sec-admin").screenshot({ path: `${OUT}/admin.png` });
   await tap("#admin-close");
   await signOut();
