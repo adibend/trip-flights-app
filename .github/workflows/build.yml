@@ -135,6 +135,7 @@ jobs:
   android:
     name: Build APK
     needs: web
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -205,6 +206,7 @@ jobs:
   emulator:
     name: Install and run on an Android emulator
     needs: android
+    if: ${{ !cancelled() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
