@@ -15,7 +15,7 @@ const AUTH_TEXT: Record<string, string> = {
   authTooMany: "Too many tries. Wait a few minutes.",
   authNetwork: "No connection.",
   authCancelled: "Sign-in was cancelled.",
-  authGoogleSetup: "Google sign-in isn't set up for this address yet (Firebase → Authentication → Authorized domains).",
+  authGoogleSetup: "Google sign-in isn't set up for this address yet (Firebase → Authentication → Settings → Authorized domains).",
   authBadEmail: "That email doesn't look right.",
   authFailed: "Sign-in didn't work.",
 };
@@ -27,7 +27,8 @@ const state: {
   error: string;
   note: string;
   busy: boolean;
-} = { me: null, users: [], open: {}, error: "", note: "", busy: false };
+  email: string;
+} = { me: null, users: [], open: {}, error: "", note: "", busy: false, email: "" };
 
 const isAdmin = () => !!state.me && state.me.email === ADMIN_EMAIL && state.me.verified;
 
@@ -38,7 +39,7 @@ function signInView(): string {
     <button class="google" id="g">Continue with Google</button>
     <p class="or"><span>or</span></p>
     <div class="form">
-      <label class="field wide"><span>Email</span><input id="email" type="email" autocomplete="email"></label>
+      <label class="field wide"><span>Email</span><input id="email" type="email" autocomplete="email" value="${esc(state.email)}"></label>
       <label class="field wide"><span>Password</span><input id="pass" type="password" autocomplete="current-password"></label>
     </div>
     ${state.error ? `<p class="error">${esc(state.error)}</p>` : ""}
@@ -136,7 +137,13 @@ function bind() {
     state.busy = false;
     render();
   };
-  on("go", () => void signIn(() => cloud.signIn(val("email"), val("pass"))));
+  // Read the fields before signIn re-renders the form (which empties them).
+  on("go", () => {
+    const email = val("email").trim(), pass = val("pass");
+    state.email = email;
+    if (!email || !pass) { state.error = "Enter your email and password."; render(); return; }
+    void signIn(() => cloud.signIn(email, pass));
+  });
   on("g", () => void signIn(() => cloud.signInGoogle()));
   on("out", () => void cloud.signOut());
   on("refresh", () => void load());

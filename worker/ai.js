@@ -110,6 +110,7 @@ export default {
     }
     const messages = Array.isArray(body.messages) ? body.messages.slice(0, 4).map((m) => ({ role: m.role === "system" ? "system" : "user", content: String(m.content).slice(0, 20000) })) : null;
     if (!messages?.length) return json({ error: "bad_request" }, 400);
+    console.log(JSON.stringify({ event: "ai", uid, email: claims.email, usedToday, limit }));
     const ask = (jsonMode) => fetch(GROQ, {
       method: "POST",
       headers: { authorization: `Bearer ${env.GROQ_API_KEY}`, "content-type": "application/json" },
@@ -118,7 +119,10 @@ export default {
     let r = await ask(body.json !== false);
     if (r.status === 400) r = await ask(false);
     if (r.status === 429) return json({ error: "provider_busy" }, 429);
-    if (!r.ok) return json({ error: "provider_error", status: r.status }, 502);
+    if (!r.ok) {
+      console.error(JSON.stringify({ event: "ai_error", uid, status: r.status, body: (await r.text()).slice(0, 300) }));
+      return json({ error: "provider_error", status: r.status }, 502);
+    }
     const out = await r.json();
     const tokens = Number(out.usage?.total_tokens) || 0;
 
