@@ -14,6 +14,8 @@ export interface Profile {
   status: Status;
   admin: boolean;
   verified: boolean;
+  /** Set when the account data couldn't be loaded or saved (shown on the account card). */
+  problem?: string;
   createdAt: string;
   lastSeen: string;
   build: number;

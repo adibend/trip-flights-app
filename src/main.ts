@@ -994,6 +994,7 @@ function accountCard(): string {
     <div class="acct-who"><span class="avatar in big">${esc((p.name || p.email).slice(0, 1).toUpperCase())}</span><div><b>${esc(p.name || p.email)}</b><p class="muted small">${esc(p.email)}</p></div></div>
     <p class="chip ${p.status}">${status}</p>
     ${!p.verified ? `<p class="muted small">${t("verifyNote")}</p><div class="form-actions wrap"><button class="link" id="au-verify">${t("verifyResend")}</button><button class="link" id="au-refresh">${t("verifyDone")}</button></div>` : ""}
+    ${p.problem ? `<p class="error small">${t("acctProblem", { detail: esc(p.problem) })}</p><div class="form-actions wrap"><button class="link" id="au-retry">${t("acctRetry")}</button></div>` : ""}
     ${aiLeft()}
     ${err}${note}
     <div class="form-actions wrap">
@@ -1559,6 +1560,7 @@ function bind() {
   });
   on("au-verify", () => void authAction((c) => c.resendVerification(), t("verifySent")));
   on("au-refresh", () => void authAction(async (c) => { await c.refresh(); watching = false; await startAccount(); }));
+  on("au-retry", () => location.reload());
   on("au-out", () => void authAction((c) => c.signOut()).then(() => { state.accountOpen = false; render(); }));
   on("go-admin", () => { state.screen = "admin"; state.accountOpen = false; void loadAdmin(); });
   on("admin-close", () => { state.screen = "main"; render(); });

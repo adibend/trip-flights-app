@@ -3,6 +3,12 @@
 Every push to `main` is built and tested; only tagged versions are published to phones.
 Major versions bundle a set of features that are switched on together.
 
+## v2.0.1
+Fix: on phones, accounts now reach the database.
+- The Android app couldn't connect to the account database, so new people never appeared in the admin dashboard, the admin saw 0 users, and the activity log stayed empty. The app now uses a connection that works inside Android apps.
+- If the account data can't be reached, the account card says why, with a Try again button, and the admin dashboard shows the error instead of an empty list.
+- Web admin: a failed Google sign-in names the Firebase setting to fix.
+
 ## v2.0.0
 Accounts and a personal app.
 - Sign in with Google or with an email and password; the app is still fully usable without an account.

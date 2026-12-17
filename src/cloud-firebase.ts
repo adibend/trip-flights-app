@@ -6,7 +6,7 @@ import {
   type Auth, type User,
 } from "firebase/auth";
 import {
-  addDoc, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, setDoc,
+  addDoc, collection, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer, getDocsFromServer, getFirestore, initializeFirestore, limit, onSnapshot, orderBy, query, setDoc,
   updateDoc, type Firestore,
 } from "firebase/firestore";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
@@ -44,7 +44,9 @@ export class FirebaseCloud implements Cloud {
       // Pop-up Google sign-in for the web admin page; the Android app uses the native account picker.
       ...(typeof window !== "undefined" && !isNative() ? { popupRedirectResolver: browserPopupRedirectResolver } : {}),
     });
-    this.db = getFirestore(app);
+    // Inside the Android app's WebView the database's streaming connection can stall silently (the
+    // library then reports "offline" and returns empty lists), so the app uses plain long polling.
+    this.db = isNative() ? initializeFirestore(app, { experimentalForceLongPolling: true }) : getFirestore(app);
     if (emulator) {
       connectAuthEmulator(this.auth, `http://${emulator}:9099`, { disableWarnings: true });
       connectFirestoreEmulator(this.db, emulator, 8080);
@@ -61,7 +63,7 @@ export class FirebaseCloud implements Cloud {
       try {
         const ref = doc(this.db, "users", u.uid);
         const email = (u.email ?? "").toLowerCase();
-        const snap = await getDoc(ref);
+        const snap = await getDocFromServer(ref);
         const now = new Date().toISOString();
         if (!snap.exists()) {
           await setDoc(ref, {
@@ -85,7 +87,8 @@ export class FirebaseCloud implements Cloud {
           cb(p);
         });
       } catch (e) {
-        cb({ ...toProfile(u.uid, { email: u.email, name: u.displayName }), verified: u.emailVerified });
+        const msg = e instanceof Error ? e.message : String(e);
+        cb({ ...toProfile(u.uid, { email: u.email, name: u.displayName }), verified: u.emailVerified, problem: msg.slice(0, 200) });
         console.warn("profile", e);
       }
     });
@@ -170,7 +173,7 @@ export class FirebaseCloud implements Cloud {
       .catch(() => undefined);
   }
   async recentLogs(max = 100) {
-    const s = await getDocs(query(collection(this.db, "logs"), orderBy("time", "desc"), limit(max)));
+    const s = await getDocsFromServer(query(collection(this.db, "logs"), orderBy("time", "desc"), limit(max)));
     return s.docs.map((d) => d.data() as LogEntry);
   }
   reportError(where: string, message: string) {
@@ -182,7 +185,7 @@ export class FirebaseCloud implements Cloud {
   }
 
   async listUsers() {
-    const s = await getDocs(collection(this.db, "users"));
+    const s = await getDocsFromServer(collection(this.db, "users"));
     return s.docs.map((d) => toProfile(d.id, d.data())).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
   }
   async updateUser(uid: string, patch: Partial<Pick<Profile, "status" | "aiDailyLimit">>, who?: string) {
@@ -192,11 +195,11 @@ export class FirebaseCloud implements Cloud {
     this.log("admin", adminMessage(who ?? uid, p as Partial<Pick<Profile, "status" | "aiDailyLimit">>));
   }
   async userTrips(uid: string) {
-    const s = await getDocs(collection(this.db, "users", uid, "trips"));
+    const s = await getDocsFromServer(collection(this.db, "users", uid, "trips"));
     return s.docs.map((d) => d.data() as CloudTrip).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   async userErrors(uid: string) {
-    const s = await getDocs(query(collection(this.db, "users", uid, "errors"), orderBy("time", "desc"), limit(10)));
+    const s = await getDocsFromServer(query(collection(this.db, "users", uid, "errors"), orderBy("time", "desc"), limit(10)));
     return s.docs.map((d) => d.data() as CloudError);
   }
 }
