@@ -108,6 +108,19 @@ function activity(): string {
   </section>`;
 }
 
+/** Web sign-in errors in plain words, with the Firebase setting to fix where there is one. */
+function webAuthError(e: unknown): string {
+  const code = String((e as { code?: string })?.code ?? "");
+  if (code === "auth/unauthorized-domain")
+    return `Google sign-in isn't allowed on ${location.hostname} yet. In Firebase: Authentication → Settings → Authorized domains → Add domain → ${location.hostname}.`;
+  if (code === "auth/operation-not-allowed")
+    return "Google sign-in is turned off. In Firebase: Authentication → Sign-in method → Add new provider → Google → Enable → Save.";
+  if (code === "auth/popup-blocked") return "The browser blocked the Google window. Allow pop-ups for this site and try again.";
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return "The Google window was closed before signing in.";
+  const key = authMessage(e);
+  return key === "authFailed" ? `${AUTH_TEXT.authFailed} (${code || (e instanceof Error ? e.message.slice(0, 120) : "unknown error")})` : AUTH_TEXT[key] ?? AUTH_TEXT.authFailed;
+}
+
 function render() {
   root.innerHTML = !state.me ? signInView() : !isAdmin() ? deniedView() : dashboard();
   bind();
@@ -144,7 +157,7 @@ function bind() {
     try {
       await fn();
     } catch (e) {
-      state.error = AUTH_TEXT[authMessage(e)] ?? AUTH_TEXT.authFailed;
+      state.error = webAuthError(e);
     }
     state.busy = false;
     render();
