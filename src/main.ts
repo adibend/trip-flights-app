@@ -1101,7 +1101,11 @@ async function authAction(fn: (c: Cloud) => Promise<void>, note = "") {
     await fn(await cloud());
     state.authNote = note;
   } catch (e) {
-    state.authError = t(authMessage(e) as "authFailed");
+    const k = authMessage(e);
+    // For setup problems and unknown failures, show the underlying reason too, so it can be fixed.
+    const detail = String((e as { code?: string })?.code || (e as Error)?.message || e).slice(0, 160);
+    state.authError = t(k as "authFailed") + (k === "authFailed" || k === "authGoogleSetup" ? ` (${detail})` : "");
+    void logEvent("error", `sign-in failed: ${detail}`);
   }
   state.authBusy = false;
   render();
@@ -1564,11 +1568,7 @@ function bind() {
     if (!email || !pass) { state.authError = t("authMissing"); render(); return; }
     void authAction((c) => (state.authMode === "signup" ? c.signUp(email, pass, name) : c.signIn(email, pass)), state.authMode === "signup" ? t("verifySent") : "");
   });
-  // Any Google failure other than cancelling means the Google setup (fingerprint / config) isn't complete.
-  on("au-google", () => void authAction((c) => c.signInGoogle().catch((e) => {
-    const k = authMessage(e);
-    throw Object.assign(new Error(String((e as Error)?.message ?? e)), { code: k === "authCancelled" || k === "authNetwork" ? (e as { code?: string })?.code ?? "cancel" : "DEVELOPER_ERROR" });
-  })));
+  on("au-google", () => void authAction((c) => c.signInGoogle()));
   on("au-forgot", () => {
     const email = val("au-email");
     if (!email) { state.authError = t("authNeedEmail"); render(); return; }

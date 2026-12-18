@@ -3,6 +3,11 @@
 Every push to `main` is built and tested; only tagged versions are published to phones.
 Major versions bundle a set of features that are switched on together.
 
+## v2.0.3
+- Sign in with Google on the phone.
+- If a sign-in fails, the message now includes the reason.
+- Web admin: Download report (people, activity, error reports, builds) and a Releases and builds section.
+
 ## v2.0.2
 Fix: phones can now reach the account database ("client is offline").
 - The app routed every web request through Android's own networking, which broke the database connection. Flight searches, AI and update checks still use Android networking directly; the database now uses the normal connection.
