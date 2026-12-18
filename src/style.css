@@ -384,3 +384,11 @@ details.more[open] > summary { margin-bottom: 12px; }
 .pass-strip b { display: block; font-size: 17px; font-weight: 800; }
 .pass-strip span { display: block; font-size: 12px; color: #dfe5fb; margin-top: 2px; }
 .pass-strip .ps-price { color: var(--boarding); font-size: 20px; }
+.pass-main { position: relative; }
+.pass-edit { position: absolute; top: 14px; inset-inline-end: 14px; display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; min-height: 40px; }
+.pass-edit svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.pass-edit.inline { position: static; padding: 8px; min-width: 40px; justify-content: center; }
+.pass-main > .hello, .pass-main > h1 { padding-inline-end: 96px; }
+.pass-edit { top: 10px; padding: 6px 12px; min-height: 36px; }
+/* Edit trip: Save stays in reach while scrolling the form */
+#settings #save { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 3; box-shadow: 0 6px 18px rgba(15, 27, 76, .25); }

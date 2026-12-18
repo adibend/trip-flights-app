@@ -350,8 +350,8 @@ await step("Sample trip loads (couple via London + family) and searches", async 
   await page.getByText("Trip added").first().waitFor();
   await goTab("flights");
   await page.locator("#go").click();
-  await page.locator(".prog.float").waitFor();
-  await page.waitForFunction(() => /Checked [1-9]/.test(document.querySelector(".prog.float")?.textContent || ""), null, { timeout: 200000 });
+  await page.locator(".prog").first().waitFor();
+  await page.waitForFunction(() => /Checked [1-9]/.test(document.querySelector(".prog")?.textContent || ""), null, { timeout: 200000 });
   await page.locator("#sec-search").evaluate((e) => e.scrollIntoView({ block: "center" }));
   await page.screenshot({ path: `${OUT}/progress.png` });
   await page.getByText(/Search finished|No complete itinerary/).first().waitFor({ timeout: 400000 });

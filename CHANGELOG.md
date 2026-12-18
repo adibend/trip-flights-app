@@ -3,6 +3,10 @@
 Every push to `main` is built and tested; only tagged versions are published to phones.
 Major versions bundle a set of features that are switched on together.
 
+## v2.1.1
+- Edit a trip from the Edit button on its ticket, or the Edit trip tab; Save stays on screen while you scroll the form.
+- One progress bar while searching (no floating copy on the Flights screen).
+
 ## v2.1.0
 New, shorter screens.
 - My trips: the home screen lists every trip as a ticket, with its best price, the change since the last check and the days left. Plan with AI is here too.

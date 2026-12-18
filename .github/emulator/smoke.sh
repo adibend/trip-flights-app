@@ -95,7 +95,7 @@ adb exec-out screencap -p > "$OUT/screen-results.png"
 for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 160 150 160 600 150; done
 # The "Trip" tab in the bottom bar opens the trip setup screen.
 dump ui-tabs.xml
-tap_text "Trip" ui-tabs.xml || fail "Trip tab not found"
+tap_text "Edit trip" ui-tabs.xml || fail "Edit trip tab not found"
 sleep 2
 sleep 1
 tap_visible "Sample trip" || fail "Sample trip button not reachable"

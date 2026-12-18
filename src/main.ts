@@ -326,6 +326,7 @@ function boardingPass(): string {
   const end = (code: string) => `<div class="pass-end"><b>${code ? esc(code) : "···"}</b><span>${code ? esc(place(code)) : "&nbsp;"}</span></div>`;
   return `<div class="pass">
     <div class="pass-main">
+      <button class="pass-edit" data-go="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>${t("editTrip")}</button>
       ${state.profile ? `<p class="hello">${t("hello", { name: esc((state.profile.name || state.profile.email).split(" ")[0]) })}</p>` : ""}
       <h1>${esc(tr.name || defaultName(tr))}</h1>
       <div class="pass-route">${end(from)}<div class="pass-path"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><i></i>${via ? `<small>${esc(via)}</small>` : ""}</div>${end(to)}</div>
@@ -341,7 +342,7 @@ function passStrip(): string {
   const tr = trip();
   const codes = routeCodes(tr);
   const best = currentBest();
-  return `<div class="pass-strip"><div><b dir="ltr">${esc(codes || tr.name || defaultName(tr))}</b><span>${esc(subtitle())}</span></div>${best != null ? `<b class="ps-price">${usd(best)}</b>` : ""}</div>`;
+  return `<div class="pass-strip"><div><b dir="ltr">${esc(codes || tr.name || defaultName(tr))}</b><span>${esc(subtitle())}</span></div>${best != null ? `<b class="ps-price">${usd(best)}</b>` : ""}${state.tab === "setup" ? "" : `<button class="pass-edit inline" data-go="setup" aria-label="${t("navTrip")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>`}</div>`;
 }
 
 function simpleKpis(): string {
@@ -379,7 +380,7 @@ function tabBar(): string {
     ["flights", t("navFlights"), "M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"],
     ["hotels", t("navHotels"), "M3 19V6M3 14h18v5M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11.5a1.5 1.5 0 1 0 0-.01"],
     ["alerts", t("navAlerts"), "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"],
-    ["setup", t("navTrip"), "M4 6h16M4 12h16M4 18h10"],
+    ["setup", t("navTrip"), "M4 20h4L19 9l-4-4L4 16zM14 6l4 4"],
   ];
   if (isAdmin()) tabs.push(["admin", t("navAdmin"), "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4"]);
   const on = (id: string) => (id === "admin" ? state.screen === "admin" : state.screen === "trip" && state.tab === id);
@@ -479,7 +480,7 @@ function render() {
   ${footer()}
   ${placeDatalist()}
 `}
-  ${progressHtml(true)}
+  ${state.screen === "trip" && state.tab === "flights" ? "" : progressHtml(true)}
   ${home ? "" : tabBar()}
   <div class="tip" id="tip" hidden></div>
 `;
