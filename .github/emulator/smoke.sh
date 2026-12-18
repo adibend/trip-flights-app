@@ -135,7 +135,7 @@ adb shell pm grant com.adibend.tripflights android.permission.POST_NOTIFICATIONS
 dump ui-tabs3.xml
 tap_text "Alerts" ui-tabs3.xml || fail "Alerts tab not found"
 sleep 2
-tap_visible "Run a background check now" 250 470 || fail "background check button not reachable"
+tap_visible "Run a background check now" || fail "background check button not reachable"
 bgfound=""
 for i in $(seq 1 40); do
   sleep 10
