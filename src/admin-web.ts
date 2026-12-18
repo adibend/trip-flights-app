@@ -105,7 +105,7 @@ function dashboard(): string {
 const LOG_NAMES: Record<LogKind | "all", string> = { all: "All", signin: "Sign-in", search: "Search", ai: "AI", error: "Error", admin: "Admin" };
 function activity(): string {
   const list = state.logs.filter((l) => state.logKind === "all" || l.kind === state.logKind);
-  return `<section class="card"><div class="aw-head"><h2>Activity log</h2><span class="sp"></span>
+  return `<section class="card"><div class="aw-head"><h2>Activity log</h2><span class="sp"></span><button class="link" id="aw-report" title="Everything in one file: people, activity, error reports and recent builds. Attach it in the chat to have it checked.">Download report</button>
     <div class="seg">${(Object.keys(LOG_NAMES) as (LogKind | "all")[]).map((k) => `<button data-logkind="${k}" class="${state.logKind === k ? "on" : ""}">${LOG_NAMES[k]}</button>`).join("")}</div></div>
     ${list.length ? `<ul class="log-list">${list.map((l) => `<li class="lk-${l.kind}"><span class="muted small">${when(l.time)} · ${esc(l.email)}${l.build ? ` · build ${l.build}` : ""}</span><br><b>${LOG_NAMES[l.kind]}</b> ${esc(l.message)}</li>`).join("")}</ul>` : `<p class="muted small">No activity yet.</p>`}
   </section>`;
@@ -122,6 +122,33 @@ function webAuthError(e: unknown): string {
   if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return "The Google window was closed before signing in.";
   const key = authMessage(e);
   return key === "authFailed" ? `${AUTH_TEXT.authFailed} (${code || (e instanceof Error ? e.message.slice(0, 120) : "unknown error")})` : AUTH_TEXT[key] ?? AUTH_TEXT.authFailed;
+}
+
+/** One JSON file with people, the last 500 activity lines, each person's error reports and recent builds. */
+async function downloadReport(btn: HTMLButtonElement) {
+  btn.disabled = true;
+  btn.textContent = "Preparing…";
+  try {
+    const [users, logs] = await Promise.all([cloud.listUsers(), cloud.recentLogs(500)]);
+    const errors: Record<string, CloudError[]> = {};
+    await Promise.all(users.map(async (u) => { errors[u.email || u.uid] = await cloud.userErrors(u.uid).catch(() => []); }));
+    const report = {
+      made: new Date().toISOString(),
+      users: users.map(({ uid, email, name, status, verified, build, lastSeen, createdAt, aiToday, aiCalls, aiDailyLimit, tripCount }) => ({ uid, email, name, status, verified, build, lastSeen, createdAt, aiToday, aiCalls, aiDailyLimit, tripCount })),
+      logs,
+      errors,
+      builds: state.rel.runs,
+      releases: state.rel.releases.map((r) => ({ version: r.version, build: r.build, date: r.date })),
+    };
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+    a.download = `trip-flights-report-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch (e) {
+    state.error = `Couldn't build the report: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  render();
 }
 
 function render() {
@@ -187,6 +214,8 @@ function bind() {
   on("g", () => void signIn(() => cloud.signInGoogle()));
   on("out", () => void cloud.signOut());
   on("refresh", () => void load());
+  const rep = root.querySelector<HTMLButtonElement>("#aw-report");
+  if (rep) rep.onclick = () => void downloadReport(rep);
   root.querySelectorAll<HTMLButtonElement>("[data-logkind]").forEach((b) => (b.onclick = () => {
     state.logKind = b.dataset.logkind as LogKind | "all";
     render();
