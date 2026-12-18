@@ -71,7 +71,9 @@ interface State {
   authBusy: boolean;
   authError: string;
   authNote: string;
-  screen: "main" | "admin";
+  screen: "home" | "trip" | "admin";
+  tab: "flights" | "hotels" | "alerts" | "setup";
+  moreOpen: boolean;
   admin: { users: Profile[]; loading: boolean; error: string; open: Record<string, { trips: CloudTrip[]; errors: CloudError[] } | "loading">; logs: LogEntry[]; logKind: LogKind | "all"; rel: { releases: Release[]; runs: BuildRun[]; error: string; loading: boolean } };
   aiBusy: boolean;
   aiError: string;
@@ -164,7 +166,9 @@ const state: State = {
   authBusy: false,
   authError: "",
   authNote: "",
-  screen: "main",
+  screen: "trip",
+  tab: "flights",
+  moreOpen: false,
   admin: { users: [], loading: false, error: "", open: {}, logs: [], logKind: "all", rel: { releases: [], runs: [], error: "", loading: false } },
   aiBusy: false,
   aiError: "",
@@ -178,8 +182,9 @@ const state: State = {
   update: null,
 };
 if (!state.trips.some((x) => x.id === state.activeId)) state.activeId = state.trips[0].id;
-// A brand-new trip with no destination yet opens its setup.
-if (trip().kind === "simple" && !codeList(trip().simple.to).length) state.settingsOpen = true;
+// A brand-new trip with no destination yet opens its setup; with several trips the app opens on the trips list.
+if (trip().kind === "simple" && !codeList(trip().simple.to).length) { state.settingsOpen = true; state.tab = "setup"; state.screen = "trip"; state.tab = "setup"; }
+else if (state.trips.length > 1) state.screen = "home";
 
 setLang(store.get<Lang>("lang", "en"));
 setCurrency(store.get<Currency>("currency", "USD"));
@@ -331,6 +336,14 @@ function boardingPass(): string {
   </div>`;
 }
 
+/** The trip in one line, for the tabs other than Flights. */
+function passStrip(): string {
+  const tr = trip();
+  const codes = routeCodes(tr);
+  const best = currentBest();
+  return `<div class="pass-strip"><div><b dir="ltr">${esc(codes || tr.name || defaultName(tr))}</b><span>${esc(subtitle())}</span></div>${best != null ? `<b class="ps-price">${usd(best)}</b>` : ""}</div>`;
+}
+
 function simpleKpis(): string {
   const tr = trip();
   const s = tr.simple;
@@ -354,62 +367,120 @@ function kpiPair(label: string, value: string, hint: string, time?: string): str
       <span class="hint">${t("lastSearch")}: ${time ? fmtTime(time) : t("never")}</span></div>`;
 }
 
-/** Bottom tab bar: jumps to the main parts of the page. */
+/** "More" section: the extra detail stays one tap away instead of making the screen long. */
+function moreBlock(inner: string, label: string): string {
+  return inner.trim() ? `<details class="more" id="more" ${state.moreOpen ? "open" : ""}><summary>${label}</summary>${inner}</details>` : "";
+}
+
+/** Bottom tab bar of a trip: each tab is its own screen. */
 function tabBar(): string {
   const icon = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const tabs: [string, string, string][] = [
-    ["settings", t("navTrip"), "M4 6h16M4 12h16M4 18h10"],
-    ["sec-flights", t("navFlights"), "M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"],
-    ["sec-hotels", t("navHotels"), "M3 19V6M3 14h18v5M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11.5a1.5 1.5 0 1 0 0-.01"],
-    ["sec-alerts", t("navAlerts"), "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"],
+    ["flights", t("navFlights"), "M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"],
+    ["hotels", t("navHotels"), "M3 19V6M3 14h18v5M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11.5a1.5 1.5 0 1 0 0-.01"],
+    ["alerts", t("navAlerts"), "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"],
+    ["setup", t("navTrip"), "M4 6h16M4 12h16M4 18h10"],
   ];
   if (isAdmin()) tabs.push(["admin", t("navAdmin"), "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4"]);
-  return `<nav class="tabbar" style="grid-template-columns: repeat(${tabs.length}, 1fr)">${tabs.map(([id, label, d]) => `<button data-go="${id}">${icon(d)}<span>${label}</span></button>`).join("")}</nav>`;
+  const on = (id: string) => (id === "admin" ? state.screen === "admin" : state.screen === "trip" && state.tab === id);
+  return `<nav class="tabbar" style="grid-template-columns: repeat(${tabs.length}, 1fr)">${tabs.map(([id, label, d]) => `<button data-go="${id}" class="${on(id) ? "on" : ""}" ${on(id) ? `aria-current="page"` : ""}>${icon(d)}<span>${label}</span></button>`).join("")}</nav>`;
+}
+
+// ---------------------------------------------------------------- trips list (home)
+function firstDateOf(x: Trip): string {
+  return x.kind === "simple" ? x.simple.departFrom : [...x.multi.groups.map((g) => g.viaDate).filter(Boolean), x.multi.meetFrom].sort()[0];
+}
+function routeCodes(x: Trip): string {
+  if (x.kind === "simple") {
+    const from = codeList(x.simple.from)[0], to = codeList(x.simple.to)[0];
+    return to ? `${from} → ${to}` : "";
+  }
+  const homes = [...new Set(x.multi.groups.map((g) => codeList(g.home)[0]).filter(Boolean))];
+  return `${homes.join("/")} → ${codeList(x.multi.dest)[0] ?? ""}`;
+}
+function walletCard(x: Trip, i: number): string {
+  const best = x.history.length ? x.history[x.history.length - 1].best : null;
+  const ch = lastChange(x.history.map((p) => p.best));
+  const days = daysUntil(firstDateOf(x));
+  const pax = x.kind === "simple" ? x.simple.pax : totalPax(x.multi);
+  const codes = routeCodes(x);
+  const sub = x.kind === "group" ? t("walletGroup", { g: x.multi.groups.length, n: pax }) : travellers(pax);
+  return `<button class="wallet-card ${i === 0 ? "first" : ""}" data-open="${x.id}">
+    <span class="w-top"><b dir="ltr">${esc(codes || "···")}</b>${codes && days > 0 ? `<span class="count">${t("daysLeft", { n: days })}</span>` : ""}</span>
+    <span class="w-bottom"><span><span class="w-name">${esc(x.name || defaultName(x))}</span><span class="w-sub">${esc(sub)}</span></span>
+      <span class="w-price">${best != null ? `<b>${usd(best)}</b>` : `<span class="muted small">${t(codes ? "walletNotSearched" : "walletNoDest")}</span>`}
+      ${ch ? `<span class="hchg ${ch < 0 ? "down" : "up"}">${ch < 0 ? "▼" : "▲"} ${usd(Math.abs(ch))}</span>` : ""}</span></span>
+  </button>`;
+}
+function homeView(): string {
+  return `<section class="wallet" id="sec-trips">
+    <div class="row-head"><h2>${t("myTrips")}</h2><span class="muted small">${state.trips.length === 1 ? t("walletOne") : t("walletCount", { n: state.trips.length })}</span></div>
+    ${state.trips.map(walletCard).join("")}
+    <button class="primary" id="trip-new">+ ${t("newTrip")}</button>
+  </section>
+  ${assistantCard()}`;
+}
+
+function footer(): string {
+  return `<p class="muted small foot">${t("note")}<br>${VERSION} (build ${BUILD}) · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>`;
+}
+
+function topBar(): string {
+  const tr = trip();
+  const home = state.screen === "home";
+  return `<div class="topbar">
+      ${home ? `<h1 class="brand">Trip Flights</h1>` : `<button class="ghost back" data-go="home" aria-label="${t("myTrips")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${getLang() === "he" ? "M9 6l6 6-6 6" : "M15 6l-6 6 6 6"}"/></svg><span class="lbl">${t("myTrips")}</span></button>
+      <select id="trip-pick" aria-label="${t("trips")}">
+        ${state.trips.map((x) => `<option value="${x.id}" ${x.id === tr.id ? "selected" : ""}>${esc(x.name || defaultName(x))}</option>`).join("")}
+      </select>`}
+      <select id="cur" aria-label="${t("currency")}">${CURRENCIES.map((c) => `<option ${c === getCurrency() ? "selected" : ""}>${c}</option>`).join("")}</select><button class="ghost lang" id="lang">${getLang() === "he" ? "EN" : "עב"}</button>
+      <button class="avatar ${state.profile ? "in" : ""}" id="acct" aria-label="${t("account")}">${state.profile ? esc((state.profile.name || state.profile.email).slice(0, 1).toUpperCase()) : `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>`}</button>
+    </div>`;
+}
+
+/** One trip, one screen per tab. */
+function tripScreen(): string {
+  const tr = trip();
+  const update = state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.version })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : "";
+  const search = `<section class="card" id="sec-search">${canSearch() ? searchPanel() : `<p class="muted">${t("webOnly")}</p>`}</section>`;
+  switch (state.tab) {
+    case "hotels": {
+      const stops = stopsFor(tr.kind, tr.simple, tr.multi, bestPlan(), tr.x);
+      const people = tr.kind === "simple" ? tr.simple.pax : totalPax(tr.multi);
+      return hotelsPanel(stops, tr.x) + costPanel(currentBest(), stops, tr.x, people);
+    }
+    case "alerts":
+      return trackingPanel(state.tracking, tr.x, firstFlightDate(), currentBest(), tr.lowest, isNative()) + legHistory() +
+        (tr.history.some((h) => h.best != null) ? `<section class="card"><h2>${t("history")}</h2>
+    ${historyChart(tr.history, tr.lowest ?? Math.min(...tr.history.filter((h) => h.best != null).map((h) => h.best!)), (iso) => new Date(iso).toLocaleDateString(getLang() === "he" ? "he-IL" : "en-GB", { day: "2-digit", month: "2-digit" }))}
+    <p class="muted small"><span class="ref-key"></span> ${t("record")}</p></section>` : "");
+    case "setup":
+      // A trip just made by "Plan with AI" opens here, with the AI's notes above the form to check.
+      return (state.askNote ? assistantCard() : "") + settingsCard() + `<section class="card"><h2>${t("sources")}</h2>${sourcesLine()}</section>`;
+    default:
+      return update + rateLine() + search + (tr.kind === "simple" ? simpleView() : groupView());
+  }
 }
 
 // ---------------------------------------------------------------- render
 function render() {
   const app = document.getElementById("app")!;
-  const tr = trip();
+  const home = state.screen === "home";
+  if (state.screen === "trip" && state.tab === "setup") state.settingsOpen = true;
   app.innerHTML = `
   <header class="hero">
-    <div class="topbar">
-      <select id="trip-pick" aria-label="${t("trips")}">
-        ${state.trips.map((x) => `<option value="${x.id}" ${x.id === tr.id ? "selected" : ""}>${esc(x.name || defaultName(x))}</option>`).join("")}
-      </select>
-      <button class="ghost" id="trip-new" aria-label="${t("newTrip")}">+<span class="lbl"> ${t("newTrip")}</span></button>
-      <select id="cur" aria-label="${t("currency")}">${CURRENCIES.map((c) => `<option ${c === getCurrency() ? "selected" : ""}>${c}</option>`).join("")}</select><button class="ghost lang" id="lang">${getLang() === "he" ? "EN" : "עב"}</button>
-      <button class="avatar ${state.profile ? "in" : ""}" id="acct" aria-label="${t("account")}">${state.profile ? esc((state.profile.name || state.profile.email).slice(0, 1).toUpperCase()) : `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>`}</button>
-    </div>
-    ${adminScreen() ? "" : boardingPass()}
+    ${topBar()}
+    ${adminScreen() || home ? "" : state.tab === "flights" ? boardingPass() : passStrip()}
   </header>
 
   ${state.accountOpen ? accountCard() : ""}
   ${adminScreen() ? adminView() : `
-  ${assistantCard()}
-  ${state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.version })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : ""}
-  ${rateLine()}
-
-  ${tr.kind === "simple" ? simpleView() : groupView()}
-
-  ${legHistory()}
-  ${tr.history.some((h) => h.best != null) ? `<section class="card"><h2>${t("history")}</h2>
-    ${historyChart(tr.history, tr.lowest ?? Math.min(...tr.history.filter((h) => h.best != null).map((h) => h.best!)), (iso) => new Date(iso).toLocaleDateString(getLang() === "he" ? "he-IL" : "en-GB", { day: "2-digit", month: "2-digit" }))}
-    <p class="muted small"><span class="ref-key"></span> ${t("record")}</p></section>` : ""}
-
-  <section class="card" id="sec-search">
-    <h2>${t("search")}</h2>
-    ${canSearch() ? searchPanel() : `<p class="muted">${t("webOnly")}</p>`}
-  </section>
-
-  ${extraPanels()}
-
-  <p class="muted small">${t("note")}</p>
-  <p class="muted small">${VERSION} (build ${BUILD}) · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>
+  ${home ? homeView() : tripScreen()}
+  ${footer()}
   ${placeDatalist()}
 `}
   ${progressHtml(true)}
-  ${tabBar()}
+  ${home ? "" : tabBar()}
   <div class="tip" id="tip" hidden></div>
 `;
   bind();
@@ -613,14 +684,15 @@ function simpleView(): string {
   const s = tr.simple;
   const res = tr.simpleSaved;
   const combos = res ? bestCombos(res.outbound, res.inbound, s.oneWay) : [];
-  return `
-  ${settingsCard()}
-  ${res ? optionsCard(threeChoices(res.outbound, res.inbound, s.oneWay)) : ""}
+  const more = `
   ${res ? `<section class="card"><h2>${t("byDate")}</h2>${dateBars(res)}</section>` : ""}
   ${combos.length ? `<section class="card"><h2>${s.oneWay ? t("bestFlights") : t("bestCombos")}</h2>
     ${combos.map(comboCard).join("")}</section>` : ""}
   ${res ? `<section class="card"><h2>${t("allOptions")}</h2>${optionsList(t("outbound"), topOffers(res.outbound, 8))}${s.oneWay ? "" : optionsList(t("inbound"), topOffers(res.inbound, 8))}</section>` : ""}
   ${codeList(s.to).length ? `<section class="card"><h2>${t("checkSites")}</h2>${siteLinks()}</section>` : ""}`;
+  return `
+  ${res ? optionsCard(threeChoices(res.outbound, res.inbound, s.oneWay)) : ""}
+  ${moreBlock(more, t("moreSimple"))}`;
 }
 
 function optionsCard(choices: Choice[]): string {
@@ -736,15 +808,14 @@ function groupView(): string {
   const all = rows();
   const res = tr.multiSaved;
   return `
-  ${settingsCard()}
-  ${groupOptions(all)}
-  ${aiCard()}
   ${mapCard()}
+  ${groupOptions(all)}
   <section class="card">
     <h2>${t("timeline")}</h2>
     ${timeline(res?.plans.find((p) => p.complete) ?? null)}
   </section>
-  <section class="card viz-root">
+  ${aiCard()}
+  ${moreBlock(`<section class="card viz-root">
     <div class="row-head">
       <h2>${t("alternatives")}</h2>
       <div class="seg">
@@ -758,7 +829,7 @@ function groupView(): string {
     <div class="row-head"><h2>${t("details")}</h2><button class="link" id="share">${t("share")}</button></div>
     ${all.map(detail).join("")}
   </section>
-  ${rejectedCard()}`;
+  ${rejectedCard()}`, t("moreGroup"))}`;
 }
 
 function groupOptions(all: Row[]): string {
@@ -1147,6 +1218,7 @@ function switchAccount(p: Profile | null) {
     state.activeId = state.trips.some((x) => x.id === active) ? active : state.trips[0].id;
   }
   state.settingsOpen = trip().kind === "simple" && !codeList(trip().simple.to).length;
+  state.tab = state.settingsOpen ? "setup" : "flights";
   state.log = [];
   state.summary = "";
 }
@@ -1166,7 +1238,7 @@ async function startAccount() {
     store.set("signedIn", !!p);
     if (!p) {
       pulled = "";
-      if (state.screen === "admin") state.screen = "main";
+      if (state.screen === "admin") state.screen = "trip";
     }
     if (p && p.status !== "blocked") void pullCloudTrips().then(() => scheduleCloud());
     // Close the account card after signing in, unless the email still needs confirming.
@@ -1236,7 +1308,7 @@ async function runAssistant() {
     tr.rules = { ...tr.rules, directOnly: d.directOnly, maxStops: d.directOnly ? 0 : Math.max(1, tr.rules.maxStops) };
     state.trips.push(tr);
     state.activeId = tr.id;
-    state.settingsOpen = true;
+    state.settingsOpen = true; state.tab = "setup"; state.screen = "trip";
     state.settingsError = d.problem;
     state.draftKind = null;
     state.draftMulti = null;
@@ -1312,14 +1384,6 @@ function bestPlan(): Plan | null {
 const currentBest = () => trip().history.length ? trip().history[trip().history.length - 1].best : null;
 const firstFlightDate = () => trip().kind === "simple" ? trip().simple.departFrom : [...M().groups.map((g) => g.viaDate).filter(Boolean), M().meetFrom].sort()[0];
 
-function extraPanels(): string {
-  const tr = trip();
-  const stops = stopsFor(tr.kind, tr.simple, tr.multi, bestPlan(), tr.x);
-  const people = tr.kind === "simple" ? tr.simple.pax : totalPax(tr.multi);
-  return hotelsPanel(stops, tr.x) + costPanel(currentBest(), stops, tr.x, people) +
-    trackingPanel(state.tracking, tr.x, firstFlightDate(), currentBest(), tr.lowest, isNative());
-}
-
 function shareSummary(): string {
   const tr = trip();
   const lines = [`${tr.name || defaultName(tr)} – ${settingsSummary()}`];
@@ -1357,22 +1421,25 @@ function progressHtml(compact = false): string {
   const group = trip().kind === "group";
   const what = p.total ? t(group ? "progCities" : "progDirs", { done: String(p.done), total: String(p.total) }) : t("searching");
   const last = p.last ? (group ? p.last : t(p.last === "out" ? "outbound" : "inbound")) : "";
-  return `<div class="prog ${compact ? "float" : ""}" ${compact ? `data-go="sec-search"` : ""} role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+  return `<div class="prog ${compact ? "float" : ""}" ${compact ? `data-go="flights"` : ""} role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
     <div class="prog-top"><b>${what}</b><span class="prog-time" data-start="${p.start}">${Math.round((Date.now() - p.start) / 1000)}s</span></div>
     <div class="prog-bar ${p.total && p.done < p.total ? "" : "indet"}"><i style="width:${Math.max(6, pct)}%"></i></div>
     ${!compact && last ? `<p class="muted small">${t("progLast", { what: esc(last) })}</p>` : ""}
   </div>`;
 }
 
+function sourcesLine(): string {
+  return `<div class="sources">
+      <label><input type="checkbox" data-src="google" ${state.sources.google ? "checked" : ""}> Google Flights</label>
+      <label><input type="checkbox" data-src="wizz" ${state.sources.wizz ? "checked" : ""}> Wizz Air</label>
+      <label><input type="checkbox" data-src="ryanair" ${state.sources.ryanair ? "checked" : ""}> Ryanair</label></div>`;
+}
+
 function searchPanel(): string {
   const log = state.log;
   const lastLine = state.summary;
   const notes = log.filter((l) => /🔔|refused|failed|נכשל|סירב/.test(l));
-  return `<div class="sources">${t("sources")}:
-      <label><input type="checkbox" data-src="google" ${state.sources.google ? "checked" : ""}> Google Flights</label>
-      <label><input type="checkbox" data-src="wizz" ${state.sources.wizz ? "checked" : ""}> Wizz Air</label>
-      <label><input type="checkbox" data-src="ryanair" ${state.sources.ryanair ? "checked" : ""}> Ryanair</label></div>
-    <button class="primary" id="go" ${state.busy ? "disabled" : ""}>${state.busy ? t("searching") : t("searchNow")}</button>
+  return `<button class="primary" id="go" ${state.busy ? "disabled" : ""}>${state.busy ? t("searching") : t("searchNow")}</button>
     ${state.busy ? progressHtml() : lastLine ? `<p class="search-done">${esc(lastLine)}</p>${notes.length ? `<ul class="log">${notes.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}` : ""}
     ${log.length ? `<details class="log-details"><summary>${t("searchDetails")}</summary><ul class="log">${log.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>` : ""}`;
 }
@@ -1444,7 +1511,9 @@ function saveSettings() {
   tr.kind = kind;
   tr.name = name;
   state.draftKind = null;
+  state.askNote = null;
   state.settingsOpen = false;
+  state.tab = "flights";
   persist();
   render();
 }
@@ -1473,20 +1542,23 @@ function bind() {
     state.draftMulti = null;
     state.log = [];
     state.settingsOpen = trip().kind === "simple" && !codeList(trip().simple.to).length;
+  state.tab = state.settingsOpen ? "setup" : "flights";
     persist();
     render();
   };
-  document.getElementById("trip-new")!.onclick = () => {
+  const tnew = document.getElementById("trip-new");
+  if (tnew) tnew.onclick = () => {
     const tr = newTrip("simple");
     state.trips.push(tr);
     state.activeId = tr.id;
-    state.settingsOpen = true;
+    state.settingsOpen = true; state.tab = "setup"; state.screen = "trip";
     state.settingsError = null;
     state.draftKind = null;
     state.log = [];
+    state.screen = "trip";
     persist();
     render();
-    document.getElementById("settings")?.scrollIntoView({ behavior: "smooth" });
+    window.scrollTo({ top: 0 });
   };
   const del = document.getElementById("trip-del");
   if (del) del.onclick = () => {
@@ -1494,6 +1566,7 @@ function bind() {
     state.trips = state.trips.filter((x) => x.id !== state.activeId);
     state.activeId = state.trips[0].id;
     state.settingsOpen = false;
+    state.tab = "flights";
     persist();
     render();
   };
@@ -1579,7 +1652,7 @@ function bind() {
   on("au-retry", () => location.reload());
   on("au-out", () => void authAction((c) => c.signOut()).then(() => { state.accountOpen = false; render(); }));
   on("go-admin", () => { state.screen = "admin"; state.accountOpen = false; void loadAdmin(); });
-  on("admin-close", () => { state.screen = "main"; render(); });
+  on("admin-close", () => { state.screen = "trip"; render(); });
   on("admin-refresh", () => void loadAdmin());
   document.querySelectorAll<HTMLButtonElement>("[data-logkind]").forEach((b) => (b.onclick = () => {
     state.admin.logKind = b.dataset.logkind as LogKind | "all";
@@ -1631,21 +1704,34 @@ function bind() {
     persist();
     render();
   };
-  document.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) => (b.onclick = () => {
+  document.querySelectorAll<HTMLElement>("[data-go]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.go!;
+    state.accountOpen = false;
     if (id === "admin") {
       state.screen = "admin";
       void loadAdmin();
-      window.scrollTo({ top: 0 });
-      return;
+    } else if (id === "home") {
+      state.screen = "home";
+    } else {
+      state.screen = "trip";
+      state.tab = id as State["tab"];
+      if (id !== "setup") state.settingsOpen = false;
     }
-    if (state.screen === "admin") {
-      state.screen = "main";
-      render();
-    }
-    if (id === "settings") (document.getElementById("settings") as HTMLDetailsElement | null)?.setAttribute("open", "");
-    const el = document.getElementById(id) ?? document.getElementById("sec-search");
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    render();
+    window.scrollTo({ top: 0 });
+  }));
+  document.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((b) => (b.onclick = () => {
+    state.activeId = b.dataset.open!;
+    state.screen = "trip";
+    state.settingsError = null;
+    state.draftKind = null;
+    state.draftMulti = null;
+    state.log = [];
+    state.settingsOpen = trip().kind === "simple" && !codeList(trip().simple.to).length;
+    state.tab = state.settingsOpen ? "setup" : "flights";
+    persist();
+    render();
+    window.scrollTo({ top: 0 });
   }));
   const tip = document.getElementById("tip");
   // A tip stays until the next tap elsewhere or a scroll (touch screens have no "leave").
@@ -1670,6 +1756,8 @@ function bind() {
     if (r === "copied") flash(t("copied"));
   };
   bindPanels();
+  const more = document.getElementById("more") as HTMLDetailsElement | null;
+  if (more) more.ontoggle = () => (state.moreOpen = more.open);
   const form = document.getElementById("settings") as HTMLDetailsElement | null;
   if (form) form.ontoggle = () => (state.settingsOpen = form.open);
   const save = document.getElementById("save");
@@ -1732,7 +1820,7 @@ function addTrip(input: unknown) {
   };
   state.trips.push(tr);
   state.activeId = tr.id;
-  state.settingsOpen = true;
+  state.settingsOpen = true; state.tab = "setup"; state.screen = "trip";
   persist();
   render();
 }
@@ -1743,7 +1831,7 @@ async function runSearch() {
   const err = tr.kind === "simple" ? validateSimple(tr.simple) : validateMulti(tr.multi);
   if (err) {
     state.settingsError = err;
-    state.settingsOpen = true;
+    state.settingsOpen = true; state.tab = "setup"; state.screen = "trip";
     render();
     return;
   }

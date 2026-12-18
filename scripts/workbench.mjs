@@ -118,7 +118,9 @@ async function step(name, fn) {
 }
 const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
 const money = (s) => Number(String(s).replace(/[^\d.]/g, ""));
-const text = () => page.locator("body").innerText();
+// Opens the Flights screen's "More" section so its details are on screen, then reads the page.
+const openMore = () => page.evaluate(() => { const m = document.getElementById("more"); if (m && !m.open) { m.open = true; m.dispatchEvent(new Event("toggle")); } });
+const text = async () => { await openMore(); return page.locator("body").innerText(); };
 // The fixed bottom tab bar can cover an element scrolled just into view; centre it before tapping.
 const tap = async (sel) => { const l = page.locator(sel); await l.evaluate((e) => e.scrollIntoView({ block: "center" })); await l.click(); };
 
@@ -188,17 +190,27 @@ page.on("pageerror", (e) => errors.push(e.message));
 page.on("dialog", (d) => d.accept());
 ctx.on("page", (p) => p.url() !== "about:blank" && opened.push(p.url()));
 
+/** Screens: the trips list (home) and, inside a trip, the Flights / Hotels / Alerts / Trip tabs. */
+const goTab = async (tab) => {
+  if (tab === "home") { if (await page.locator("#sec-trips").count()) return; }
+  else if (await page.locator(`.tabbar [data-go="${tab}"].on`).count()) return;
+  await page.locator(`[data-go="${tab}"]`).first().click();
+  await page.waitForTimeout(150);
+};
 const openSetup = async () => {
   if (await page.locator("[data-place]").first().isVisible().catch(() => false)) return;
-  await page.getByText("Trip setup", { exact: false }).first().click();
+  if (await page.locator("#sec-trips").count()) await page.locator("[data-open]").first().click();
+  await goTab("setup");
   await page.locator("[data-place]").first().waitFor();
 };
 const save = async () => { await page.locator("#save").click(); await page.waitForTimeout(300); };
 const search = async (re = /Search finished|No flights found|No complete itinerary/) => {
+  await goTab("flights");
   await page.locator("#go").click();
   await page.getByText(re).first().waitFor({ timeout: 120000 });
 };
 const threeOptions = async () => {
+  await goTab("flights");
   const card = page.locator("section", { hasText: "3 options to choose from" }).first();
   await card.waitFor();
   return card;
@@ -206,14 +218,15 @@ const threeOptions = async () => {
 
 await step("App opens in English", async () => {
   await page.goto(BASE);
-  await page.getByText("Cheapest round trip").first().waitFor();
+  // A new user starts on the new trip's setup screen.
+  await page.getByText("Trip setup").first().waitFor();
 });
 await step("Language switch to Hebrew and back", async () => {
   await page.locator("#lang").click();
-  await page.getByText("הלוך-חזור הזול ביותר").first().waitFor();
+  await page.getByText("הגדרות הטיול").first().waitFor();
   expect((await page.locator("html").getAttribute("dir")) === "rtl", "page is not right-to-left in Hebrew");
   await page.locator("#lang").click();
-  await page.getByText("Cheapest round trip").first().waitFor();
+  await page.getByText("Trip setup").first().waitFor();
 });
 await step("Set up TLV → Warsaw (place search by city name)", async () => {
   await openSetup();
@@ -237,6 +250,16 @@ await step("Search: 3 options with prices and booking buttons", async () => {
   await card.screenshot({ path: `${OUT}/simple-options.png` });
   return `cheapest $${total1}, ${books} booking buttons, sources Google+Wizz used`;
 });
+// WB_SHOTS=1: full-page screenshot of every tab after a simple search (design review).
+if (process.env.WB_SHOTS) {
+  for (const tab of ["flights", "hotels", "alerts", "setup", "home"]) {
+    await page.locator(`[data-go="${tab}"]`).first().click().catch(() => {});
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${OUT}/tab-${tab}.png`, fullPage: true });
+    console.log(`tab ${tab}: ${await page.evaluate(() => document.documentElement.scrollHeight)}px`);
+  }
+  await page.locator('[data-go="flights"]').first().click().catch(() => {});
+}
 await step("Booking button opens the airline/search site with the route", async () => {
   const card = await threeOptions();
   const before = opened.length;
@@ -285,6 +308,7 @@ await step("Wizz fares quoted in EUR show the rate and its date", async () => {
 });
 await step("Price history after a second search", async () => {
   await search(/Search finished/);
+  await goTab("alerts");
   const t = await text();
   expect(/Price trend|Price tracking/.test(t), "no price history");
   return (t.match(/(\d+) checks saved/) || [])[0] || "history shown";
@@ -304,6 +328,7 @@ await step("Direct flights only is the default; turning it off brings back conne
   let card = await threeOptions();
   const directText = await card.innerText();
   expect(!/\d stops?\b/.test(directText), "a connecting flight is offered while direct-only is on");
+  await openSetup();
   await direct.uncheck();
   await page.locator("#r-stops").fill("1");
   await save();
@@ -323,6 +348,7 @@ await step("Sample trip loads (couple via London + family) and searches", async 
   await openSetup();
   await page.locator("#trip-sample").click();
   await page.getByText("Trip added").first().waitFor();
+  await goTab("flights");
   await page.locator("#go").click();
   await page.locator(".prog.float").waitFor();
   await page.waitForFunction(() => /Checked [1-9]/.test(document.querySelector(".prog.float")?.textContent || ""), null, { timeout: 200000 });
@@ -354,6 +380,7 @@ await step("Sample trip loads (couple via London + family) and searches", async 
   return `${legs} legs, all nonstop; Bucharest option: TLV→London, London→Bucharest, TLV→Bucharest, Bucharest→Cluj, Cluj→TLV`;
 });
 await step("Group trip: route map, alternatives and rejected cities", async () => {
+  await goTab("flights"); await openMore();
   expect(await page.locator("svg path").count() > 5, "no route map");
   const t = await text();
   expect(/Alternatives - total cost/.test(t), "no alternatives chart");
@@ -362,6 +389,7 @@ await step("Group trip: route map, alternatives and rejected cities", async () =
   return /rejected/.test(t) ? "rejected list shown" : "all candidate cities had flights";
 });
 await step("Timeline shows dates per leg; tapping a dot or a route shows the flight", async () => {
+  await goTab("flights");
   const tl = page.locator("svg.timeline");
   const dates = await tl.locator(".stop-date").allTextContents();
   expect(dates.length >= 5 && dates.every((d) => /^\d{2}\.\d{2}$/.test(d)), `timeline dates: ${dates.join(",")}`);
@@ -406,6 +434,7 @@ const signInAs = async (email, password, name, create = false) => {
   await page.locator("#acct.in").waitFor();
 };
 await step("Smart routes (AI): locked until you sign in", async () => {
+  await goTab("flights");
   await page.locator("#sec-ai").scrollIntoViewIfNeeded();
   expect(await page.locator("#ai-go").isDisabled(), "AI button enabled while signed out");
   expect(/Sign in and get approved/.test(await page.locator("#sec-ai").innerText()), "no sign-in hint");
@@ -471,6 +500,7 @@ await step("Approved user: AI unlocked with a daily allowance", async () => {
   expect(!(await page.locator("#ai-go").isDisabled()), "AI still locked after approval");
 });
 await step("Smart routes (AI): suggestions are priced with real fares and ranked", async () => {
+  await goTab("flights");
   await tap("#ai-go");
   await page.locator("#sec-ai .ai-out", { hasText: "$" }).first().waitFor({ timeout: 400000 });
   await page.locator("#go:not([disabled])").waitFor({ timeout: 400000 });
@@ -499,7 +529,8 @@ await step("Smart routes (AI): remove AI cities", async () => {
   expect(!/Sibiu/.test(await page.locator("#sec-ai").innerText()), "suggestions still listed");
 });
 await step("Plan with AI: a request in Hebrew becomes a trip to check, save and search", async () => {
-  const n = await page.locator("#trip-pick option").count();
+  await goTab("home");
+  const n = await page.locator("[data-open]").count();
   await page.locator("#ask-text").fill("אחותי רוצה לטוס מתל אביב לוורשה ב-10 עד 14 בפברואר, שני אנשים, רק טיסות ישירות");
   await tap("#ask-go");
   await page.getByText("Trip created").first().waitFor();
@@ -527,6 +558,7 @@ await step("Trips are backed up to the account (seen by the admin)", async () =>
   return `${n} trips synced`;
 });
 await step("Hotels: one site = single source, two sites = verified, Trip.com not counted", async () => {
+  await goTab("hotels");
   const stop = page.locator("[data-new-hotel]").first();
   await stop.fill("Hotel Workbench");
   const key = await stop.getAttribute("data-new-hotel");
@@ -549,11 +581,13 @@ await step("Hotels: one site = single source, two sites = verified, Trip.com not
   await page.getByText("verified on 2 sites").first().waitFor();
 });
 await step("Hotel search links carry dates, rooms and filters", async () => {
+  await goTab("hotels");
   const urls = await page.locator(".card [data-url]").evaluateAll((b) => b.map((x) => x.dataset.url).filter((u) => /booking\.com/.test(u)));
   expect(urls.length, "no Booking link");
   expect(/checkin=\d{4}-\d{2}-\d{2}/.test(urls[0]) && /review_score/.test(urls[0]), `link lacks dates/filters: ${urls[0].slice(0, 100)}`);
 });
 await step("Trip cost adds flights + hotels + extras", async () => {
+  await goTab("hotels");
   const card = page.locator("section", { hasText: "Trip cost" }).first();
   const total = async () => money(await page.locator("section", { hasText: "Trip cost" }).first().locator("tr.total b").innerText());
   const before = await total();
@@ -567,7 +601,7 @@ await step("Trip cost adds flights + hotels + extras", async () => {
   await page.locator('[data-extra="bagFlights"]').fill("2"); await page.locator('[data-extra="bagFlights"]').dispatchEvent("change");
   await page.waitForTimeout(300);
   const withBags = await total();
-  const people = Number(((await page.locator(".pass .sub").innerText()).match(/(\d+) travell?ers?/) || [])[1]);
+  const people = Number(((await page.locator(".pass-strip span").first().innerText()).match(/(\d+) travell?ers?/) || [])[1]);
   expect(Math.abs(withBags - after - 20 * 2 * people) < 1, `bags added ${withBags - after}, expected ${20 * 2 * people}`);
   return `$${before} → +$100 other → +$${20 * 2 * people} bags (${people} people × 2 flights) = $${withBags}`;
 });
@@ -607,6 +641,7 @@ await step("Switch trips and delete one", async () => {
   await page.waitForTimeout(300);
 });
 await step("New trip with my own dates and places (sister: TLV → WAW)", async () => {
+  await goTab("home");
   await page.locator("#trip-new").click();
   await page.locator('[data-place="to"]').fill("WAW");
   await page.locator('[data-simple="departFrom"]').fill("2027-03-10");

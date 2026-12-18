@@ -10,20 +10,21 @@ adb logcat -c
 adb install -r "$APK" || fail "install"
 adb shell am start -W -n "$PKG/.MainActivity" || fail "launch"
 
-wait_for_text "Cheapest round trip" ui-en.xml || fail "English UI did not render"
+# A new user starts on the new trip's setup screen.
+wait_for_text "Trip setup" ui-en.xml || fail "English UI did not render"
 adb exec-out screencap -p > "$OUT/screen-en.png"
 adb shell pidof "$PKG" >/dev/null || fail "app process died"
 grep -q "Trip setup" "$OUT/ui-en.xml" || fail "trip setup missing"
 
 # Switch to Hebrew with the language button and check the UI follows.
 tap_text "עב" ui-en.xml
-wait_for_text "הלוך-חזור הזול ביותר" ui-he.xml || fail "Hebrew UI did not render"
+wait_for_text "הגדרות הטיול" ui-he.xml || fail "Hebrew UI did not render"
 adb exec-out screencap -p > "$OUT/screen-he.png"
 
 # Relaunch: the language choice must persist.
 adb shell am force-stop "$PKG"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-wait_for_text "הלוך-חזור הזול ביותר" ui-he-relaunch.xml || fail "language choice not kept after restart"
+wait_for_text "הגדרות הטיול" ui-he-relaunch.xml || fail "language choice not kept after restart"
 
 # Back to English, set up a simple trip like a new user (Tel Aviv -> Warsaw), and run a real search.
 tap_text "EN" ui-he-relaunch.xml
@@ -92,13 +93,17 @@ adb exec-out screencap -p > "$OUT/screen-results.png"
 
 # The reference trip (two groups, child of 17, meeting city, UNTOLD) from the sample file, searched for real.
 for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 160 150 160 600 150; done
-# The "Trip" tab in the bottom bar opens the trip setup from anywhere on the page.
+# The "Trip" tab in the bottom bar opens the trip setup screen.
 dump ui-tabs.xml
 tap_text "Trip" ui-tabs.xml || fail "Trip tab not found"
 sleep 2
 sleep 1
 tap_visible "Sample trip" || fail "Sample trip button not reachable"
 wait_for_text "Reference trip" ui-sample.xml || fail "sample trip not loaded"
+# Searching happens on the Flights screen.
+dump ui-tabs2.xml
+tap_text "Flights" ui-tabs2.xml || fail "Flights tab not found"
+sleep 2
 tap_visible "Search prices now" || fail "search button not reachable (group trip)"
 start=$(date +%s); found=""
 while [ $(( $(date +%s) - start )) -lt 600 ]; do
@@ -126,8 +131,9 @@ adb exec-out screencap -p > "$OUT/screen-group.png"
 
 # Background check: the runner must check the trips and post a notification, even with no change.
 adb shell pm grant com.adibend.tripflights android.permission.POST_NOTIFICATIONS 2>/dev/null || true
-# The tracking card is the last one on the page: fling to the bottom, then scroll up slowly.
-for i in $(seq 1 30); do adb shell input swipe 160 600 160 100 100; done
+# The tracking card is on the Alerts screen.
+dump ui-tabs3.xml
+tap_text "Alerts" ui-tabs3.xml || fail "Alerts tab not found"
 sleep 2
 tap_visible "Run a background check now" 250 470 || fail "background check button not reachable"
 bgfound=""

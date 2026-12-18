@@ -352,3 +352,35 @@ table.mini td, table.mini th { padding: 3px 4px; }
 .log-list li { padding: 8px 0; border-top: 1px solid var(--border); }
 .log-list li.lk-error b { color: var(--error); }
 .log-list li.lk-admin b { color: var(--accent); }
+
+/* ---- screens: trips list, trip tabs, "more" ---- */
+.topbar .brand { flex: 1; margin: 0; font-size: 20px; font-weight: 800; color: var(--text-primary); }
+.topbar .back { display: inline-flex; align-items: center; gap: 4px; padding: 8px 10px; }
+.topbar .back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.tabbar button.on { color: var(--accent, #1f5bd8); font-weight: 700; }
+.wallet { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.wallet .row-head h2 { font-size: 22px; }
+.wallet-card { display: block; width: 100%; text-align: start; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); border-radius: 20px; padding: 0; font: inherit; cursor: pointer; overflow: hidden; }
+.wallet-card.first { background: var(--night); color: #fff; border-color: transparent; }
+.wallet-card .w-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 16px 18px 12px; }
+.wallet-card .w-top b { font-size: 22px; font-weight: 800; letter-spacing: .5px; }
+.wallet-card .w-top .count { margin: 0; }
+.wallet-card .w-bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 12px 18px 16px; border-top: 2px dashed var(--border); }
+.wallet-card.first .w-bottom { border-top-color: rgba(255,255,255,.18); }
+.wallet-card .w-name { display: block; font-weight: 600; font-size: 15px; }
+.wallet-card .w-sub { display: block; font-size: 13px; opacity: .75; margin-top: 2px; }
+.wallet-card .w-price { text-align: end; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.wallet-card .w-price b { font-size: 26px; font-weight: 800; }
+.wallet-card.first .w-price b { color: var(--boarding); }
+.wallet-card .hchg { font-size: 13px; font-weight: 600; }
+.wallet-card .hchg.down { color: #1a8a55; } .wallet-card .hchg.up { color: #c0392b; }
+.wallet-card.first .hchg.down { color: #7ff0c3; } .wallet-card.first .hchg.up { color: #ffb4b4; }
+details.more { margin: 4px 0 16px; }
+details.more > summary { list-style: none; cursor: pointer; text-align: center; font-weight: 600; color: var(--accent, #1f5bd8); padding: 14px; border: 1px dashed var(--border); border-radius: 16px; background: var(--surface-1); }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more[open] > summary { margin-bottom: 12px; }
+.foot { margin-top: 8px; }
+.pass-strip { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--night); color: #fff; border-radius: 18px; padding: 12px 16px; }
+.pass-strip b { display: block; font-size: 17px; font-weight: 800; }
+.pass-strip span { display: block; font-size: 12px; color: #dfe5fb; margin-top: 2px; }
+.pass-strip .ps-price { color: var(--boarding); font-size: 20px; }

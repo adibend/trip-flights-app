@@ -3,6 +3,12 @@
 Every push to `main` is built and tested; only tagged versions are published to phones.
 Major versions bundle a set of features that are switched on together.
 
+## v2.1.0
+New, shorter screens.
+- My trips: the home screen lists every trip as a ticket, with its best price, the change since the last check and the days left. Plan with AI is here too.
+- Each trip has its own tabs: Flights (search first, then the 3 best options; everything else under "More"), Hotels (hotels per stop and the trip cost), Alerts (tracking and price history) and Trip (setup and sources).
+- Group trips open on the route map, with the options and the timeline below it.
+
 ## v2.0.3
 - Sign in with Google on the phone.
 - If a sign-in fails, the message now includes the reason.
