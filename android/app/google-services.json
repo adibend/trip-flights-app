@@ -12,7 +12,20 @@
           "package_name": "com.adibend.tripflights"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "712862714690-t4psahnp62de350pgf4utco3fgvacrc2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.adibend.tripflights",
+            "certificate_hash": "2a2e4286a0e5db6a4dbb6c669aa8f04ab5ef64d5"
+          }
+        },
+        {
+          "client_id": "712862714690-6fas55auhkl3qqivre7k74jlf5psht10.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBxp8LBB8P0tiEniDcQ7BfbPJNyneZJVTU"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "712862714690-6fas55auhkl3qqivre7k74jlf5psht10.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
