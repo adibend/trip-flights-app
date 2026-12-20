@@ -1245,7 +1245,9 @@ async function tellAdminWaiting(uid: string) {
   try {
     const token = await (await cloud()).idToken();
     const r = await fetch(`${AI_URL.replace(/\/$/, "")}/signup-notice`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
-    if (r.ok) localStorage.setItem(key, today);
+    // Until the email is set up on the server ("not_configured"), ask again the next time.
+    const out = (await r.json().catch(() => ({}))) as { sent?: boolean; reason?: string };
+    if (r.ok && out.reason !== "not_configured") localStorage.setItem(key, today);
   } catch {
     /* tried again the next time the app opens */
   }
