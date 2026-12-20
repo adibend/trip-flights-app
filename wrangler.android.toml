@@ -1,0 +1,9 @@
+# trip-flights-android.<sub>.workers.dev: the Android app's download page and APK.
+name = "trip-flights-android"
+main = "worker/alias.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+services = [{ binding = "MAIN", service = "trip-flights-ai" }]
+
+[vars]
+PREFIX = ""

@@ -1,0 +1,9 @@
+# trip-flights.<sub>.workers.dev: the web app (iPhone, Android browsers, computers).
+name = "trip-flights"
+main = "worker/alias.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+services = [{ binding = "MAIN", service = "trip-flights-ai" }]
+
+[vars]
+PREFIX = "/app"

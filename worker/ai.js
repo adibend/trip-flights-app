@@ -206,6 +206,12 @@ export default {
     if (request.method === "GET" && url.pathname === "/my-ip") return json({ ip: request.headers.get("cf-connecting-ip") || "" });
     // The download page and APK are static files published with each version; before the first one,
     // send visitors to the GitHub download instead of a bare "not found".
+    // Published files (download page, APK, version.json, the web app under /app). Normally served before
+    // this code runs; requests from the two short-address workers (service binding) may arrive here.
+    if (request.method === "GET" && env.ASSETS && (url.pathname === "/" || url.pathname === "/trip-flights.apk" || url.pathname === "/version.json" || url.pathname === "/index.html" || url.pathname.startsWith("/app"))) {
+      const a = await env.ASSETS.fetch(request);
+      if (a.status !== 404) return a;
+    }
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/trip-flights.apk"))
       return Response.redirect("https://github.com/adibend/trip-flights-app/releases/latest/download/trip-flights.apk", 302);
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, key: Boolean(env.GROQ_API_KEY), relay: true, mailTest: true });

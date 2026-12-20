@@ -62,5 +62,24 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$url/app/")
 curl -s "$url/health" | grep -q '"relay":true' || { echo "::error::The server has no search relay"; exit 1; }
 code=$(curl -s -o /dev/null -w '%{http_code}' "$url/admin/")
 [ "$code" = 403 ] || { echo "::error::/admin answered $code to the CI machine (expected 403: not the home network)"; exit 1; }
+
+# Two short, clear addresses in front of this server: the web app and the Android download.
+for cfg in wrangler.app.toml wrangler.android.toml; do
+  name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$cfg")
+  npx --yes wrangler@4 deploy -c "$cfg" >/dev/null
+  curl -s -X POST "${auth[@]}" -H "content-type: application/json" "$api/scripts/$name/subdomain" -d '{"enabled":true}' >/dev/null || true
+done
+app_url="https://trip-flights.$sub.workers.dev"
+android_url="https://trip-flights-android.$sub.workers.dev"
+sleep 5
+for i in 1 2 3 4 5 6; do curl -sf "$app_url/" | grep -q "<title>Trip Flights" && break; sleep 10; done
+curl -sf "$app_url/" | grep -q "<title>Trip Flights" || { echo "::error::The web app address $app_url does not answer"; exit 1; }
+for i in 1 2 3 4 5 6; do curl -sf "$android_url/version.json" | grep -q '"build"' && break; sleep 10; done
+curl -sf "$android_url/version.json" | grep -q '"build"' || echo "::warning::The download address $android_url has no version.json yet (published with the next release)"
+
 echo "url=$url" >> "${GITHUB_OUTPUT:-/dev/null}"
-echo "### Server: $url (admin page home-IP only)" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+{
+  echo "### Server: $url (admin page home-IP only)"
+  echo "- Web app: $app_url"
+  echo "- Android download: $android_url"
+} >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
