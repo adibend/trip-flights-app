@@ -18,7 +18,7 @@ adb shell pidof "$PKG" >/dev/null || fail "app process died"
 # Switch to Hebrew in the account menu and check the UI follows.
 tap_text "Account" ui-en.xml || fail "account button not found"
 wait_for_text "Settings" ui-acct.xml || fail "account menu did not open"
-tap_text "עברית" ui-acct.xml || fail "language button not found"
+tap_visible "עברית" || fail "language button not found"
 wait_for_text "לאן טסים" ui-he.xml || fail "Hebrew UI did not render"
 adb exec-out screencap -p > "$OUT/screen-he.png"
 
@@ -31,14 +31,15 @@ wait_for_text "לאן טסים" ui-he-relaunch.xml || fail "language choice not 
 # travellers, and the search runs by itself.
 tap_text "חשבון" ui-he-relaunch.xml || fail "account button not found (Hebrew)"
 wait_for_text "הגדרות" ui-acct-he.xml || fail "account menu did not open (Hebrew)"
-tap_text "English" ui-acct-he.xml || fail "English button not found"
+tap_visible "English" || fail "English button not found"
 wait_for_text "where to?" ui-en2.xml || fail "English UI after switching back"
-tap_text "London" ui-en2.xml || fail "London not among the popular places"
-wait_for_text "When are you flying?" ui-when.xml || fail "wizard did not open"
-tap_text "12" ui-when.xml || fail "day 12 not on the calendar"
+tap_visible "Close" || true   # close the account menu
 sleep 1
-dump ui-when2.xml
-tap_text "18" ui-when2.xml || fail "day 18 not on the calendar"
+tap_visible "London" || fail "London not among the popular places"
+wait_for_text "When are you flying?" ui-when.xml || fail "wizard did not open"
+tap_visible "12" || fail "day 12 not on the calendar"
+sleep 1
+tap_visible "18" || fail "day 18 not on the calendar"
 sleep 1
 dump ui-when3.xml
 tap_text "Next: who's flying?" ui-when3.xml || fail "next button (dates)"
