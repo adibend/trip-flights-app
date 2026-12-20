@@ -60,6 +60,55 @@ const deniedPage = (ip) => `<!doctype html><meta charset="utf-8"><meta name="vie
 const fsUrl = (uid) => `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/users/${uid}`;
 const val = (f) => (f ? f.stringValue ?? (f.integerValue != null ? Number(f.integerValue) : f.booleanValue ?? f.doubleValue) : undefined);
 
+// ---------------------------------------------------------------- search relay (web app)
+// A browser may not read Google Flights, Wizz Air or Ryanair pages itself (CORS), so the web app sends
+// each search request here and this passes it on unchanged. Only signed-in users (or the scheduled
+// probe with RELAY_TEST_KEY), only the three flight sites, and a per-user cap per minute.
+export const RELAY_HOSTS = { "www.google.com": "/travel/flights", "www.wizzair.com": "/", "be.wizzair.com": "/", "www.ryanair.com": "/api/" };
+const RELAY_PER_MINUTE = 40;
+const relayUse = new Map(); // uid -> [minute, count]; best effort, per server instance
+export function relayAllowed(target) {
+  let u;
+  try {
+    u = new URL(target);
+  } catch {
+    return false;
+  }
+  const prefix = RELAY_HOSTS[u.hostname];
+  return u.protocol === "https:" && prefix != null && u.pathname.startsWith(prefix);
+}
+const PASS_HEADERS = ["user-agent", "accept", "accept-language", "content-type", "cookie", "origin", "referer", "x-requestverificationtoken"];
+async function relay(request, env) {
+  const testKey = request.headers.get("x-relay-test");
+  let who = "";
+  if (env.RELAY_TEST_KEY && testKey && testKey === env.RELAY_TEST_KEY) who = "probe";
+  else {
+    const claims = await verifyToken((request.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
+    if (!claims) return json({ error: "signed_out" }, 401);
+    who = claims.sub;
+  }
+  const minute = Math.floor(Date.now() / 60000);
+  const [m, n] = relayUse.get(who) ?? [minute, 0];
+  const count = m === minute ? n + 1 : 1;
+  relayUse.set(who, [minute, count]);
+  if (who !== "probe" && count > RELAY_PER_MINUTE) return json({ error: "slow_down", retryAfter: 60 - (Math.floor(Date.now() / 1000) % 60) }, 429);
+  let req;
+  try {
+    req = await request.json();
+  } catch {
+    return json({ error: "bad_request" }, 400);
+  }
+  if (!relayAllowed(req.url)) return json({ error: "host_not_allowed" }, 403);
+  const headers = {};
+  for (const [k, v] of Object.entries(req.headers || {})) if (PASS_HEADERS.includes(k.toLowerCase())) headers[k] = String(v);
+  const method = req.method === "POST" ? "POST" : "GET";
+  const t0 = Date.now();
+  const r = await fetch(req.url, { method, headers, body: method === "POST" ? String(req.body ?? "") : undefined, redirect: "follow" });
+  const text = await r.text();
+  console.log(JSON.stringify({ event: "relay", who: who === "probe" ? "probe" : "user", host: new URL(req.url).hostname, status: r.status, ms: Date.now() - t0, bytes: text.length }));
+  return json({ status: r.status, text, setCookie: r.headers.getSetCookie?.() ?? [] });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -82,7 +131,8 @@ export default {
     // send visitors to the GitHub download instead of a bare "not found".
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/trip-flights.apk"))
       return Response.redirect("https://github.com/adibend/trip-flights-app/releases/latest/download/trip-flights.apk", 302);
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, key: Boolean(env.GROQ_API_KEY) });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, key: Boolean(env.GROQ_API_KEY), relay: true });
+    if (request.method === "POST" && url.pathname === "/relay") return relay(request, env);
     if (request.method !== "POST" || url.pathname !== "/chat") return json({ error: "not_found" }, 404);
     if (!env.GROQ_API_KEY) return json({ error: "not_configured" }, 503);
 

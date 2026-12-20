@@ -29,6 +29,9 @@ for f in trip-flights.apk version.json index.html; do
 done
 npm run build:admin >/dev/null
 cp -r dist-admin dl/admin
+# The web app (phone browsers, iPhone, computers): same app, searching through this server's /relay.
+VITE_AI_URL="$url" npx vite build --outDir dist-web >/dev/null
+cp -r dist-web dl/app
 
 npx --yes wrangler@4 deploy | tee deploy.log
 curl -s -X POST "${auth[@]}" -H "content-type: application/json" "$api/scripts/trip-flights-ai/subdomain" -d '{"enabled":true}' >/dev/null || true
@@ -39,6 +42,9 @@ curl -s -X POST "${auth[@]}" -H "content-type: application/json" "$api/scripts/t
 sleep 5
 curl -sf "$url/health" | tee health.json; echo
 grep -q '"key":true' health.json || { echo "::error::The AI server has no Groq key"; exit 1; }
+code=$(curl -s -o /dev/null -w '%{http_code}' "$url/app/")
+[ "$code" = 200 ] || { echo "::error::The web app at /app/ answered $code"; exit 1; }
+curl -s "$url/health" | grep -q '"relay":true' || { echo "::error::The server has no search relay"; exit 1; }
 code=$(curl -s -o /dev/null -w '%{http_code}' "$url/admin/")
 [ "$code" = 403 ] || { echo "::error::/admin answered $code to the CI machine (expected 403: not the home network)"; exit 1; }
 echo "url=$url" >> "${GITHUB_OUTPUT:-/dev/null}"

@@ -15,7 +15,8 @@ import { CURRENCIES, fetchRates, getCurrency, getRates, setCurrency, setRates, t
 import { BUILD, VERSION, checkForUpdate, type UpdateInfo } from "./update";
 import type { Offer } from "./types";
 import { compareUrls } from "./links";
-import { isNative, nativeHttp } from "./http";
+import { isNative, nativeHttp, type Http } from "./http";
+import { relayHttp } from "./relay-http";
 import { draftTrip } from "./assistant";
 import { AiError, proxyConfig, suggestHubs, type AiConfig, type AiRun } from "./ai";
 import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, FakeCloud, authMessage, today as todayIso, type Cloud, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Profile } from "./cloud";
@@ -286,7 +287,15 @@ const fmtTime = (iso: string) =>
 
 /** Searching needs native HTTP (no CORS). The workbench test (scripts/workbench.mjs) serves fake
  * sites with CORS headers in a desktop browser and switches the search on with this flag. */
-const canSearch = () => isNative() || localStorage.getItem("tripflights.workbench") === "1";
+const workbench = () => localStorage.getItem("tripflights.workbench") === "1";
+/** In a browser (the web app) searches go through the server's /relay, for signed-in, approved users. */
+const canSearch = () => isNative() || workbench() || (!!AI_URL && !!state.profile && (state.profile.status === "active" || isAdmin()));
+let webHttp: Http | null = null;
+function searchHttp(): Http {
+  if (isNative() || workbench()) return nativeHttp;
+  webHttp ??= relayHttp(AI_URL, async () => ({ authorization: `Bearer ${await (await cloud()).idToken()}` }));
+  return webHttp;
+}
 
 async function openUrl(url: string) {
   if (isNative()) await Browser.open({ url });
@@ -1847,7 +1856,7 @@ async function runSearch() {
   };
   try {
     if (tr.kind === "simple") say(t("searchRoute", { from: places(tr.simple.from), to: places(tr.simple.to) }));
-    const r = await checkTrip(nativeHttp, tr, getLang(), state.sources, {
+    const r = await checkTrip(searchHttp(), tr, getLang(), state.sources, {
       blocked: (src, reason) => say(t("blocked", { src, reason })),
       failed: (src, reason) => say(t("failed", { src, err: reason })),
       rechecked: (key, before, after, ok) => say(t(ok ? "recheckOk" : "recheckBad", { what: key.split("|").slice(1, 4).join(" "), before: usd(before), after: usd(after) })),

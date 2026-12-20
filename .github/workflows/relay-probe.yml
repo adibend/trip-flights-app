@@ -1,0 +1,65 @@
+# Phase 0 of the web app plan (v3.0.0): can the flight sites be searched through the server?
+# Every 2 hours: 3 real searches per site through /relay. Results are added to the probe-results
+# branch (probe.jsonl) and the running success rate per site is in each run's summary.
+# Gate: at least 90% for Google and Ryanair and 80% for Wizz over 3 days.
+name: Search relay probe
+
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/relay-probe.yml", "tests/relay-probe.test.ts", "src/relay-http.ts", "worker/ai.js"]
+
+concurrency:
+  group: relay-probe
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RELAY_URL: https://trip-flights-ai.adibend.workers.dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Wait for the server to have the relay
+        run: |
+          for i in $(seq 1 40); do
+            curl -s "$RELAY_URL/health" | grep -q '"relay":true' && exit 0
+            sleep 15
+          done
+          echo "::error::The server has no /relay yet"; exit 1
+      - name: One-time probe key (a fresh secret every run, never stored anywhere else)
+        run: |
+          key=$(openssl rand -hex 24)
+          echo "::add-mask::$key"
+          echo "RELAY_KEY=$key" >> "$GITHUB_ENV"
+          printf '%s' "$key" | npx --yes wrangler@4 secret put RELAY_TEST_KEY --name trip-flights-ai
+          sleep 20
+      - name: Probe
+        run: PROBE_OUT="$PWD/new.jsonl" npx vitest run tests/relay-probe.test.ts --reporter=default || true
+      - name: Keep the results and report the gate
+        run: |
+          git fetch origin probe-results:probe-results 2>/dev/null || true
+          mkdir -p ../store
+          git show probe-results:probe.jsonl > ../store/probe.jsonl 2>/dev/null || true
+          touch ../store/probe.jsonl new.jsonl
+          cat new.jsonl >> ../store/probe.jsonl
+          node scripts/probe-report.mjs ../store/probe.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+          cd ../store
+          git init -q && git checkout -q -b probe-results
+          node "$GITHUB_WORKSPACE/scripts/probe-report.mjs" probe.jsonl > README.md
+          git add probe.jsonl README.md
+          git -c user.name="probe" -c user.email="probe@users.noreply.github.com" commit -qm "Probe $(date -u +%FT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe-results
