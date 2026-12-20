@@ -115,3 +115,41 @@ describe("admin page IP lock", () => {
     expect((await worker.fetch(req("84.229.10.20"), { ASSETS: assets })).status).toBe(403); // no list: nobody
   });
 });
+
+describe("new user waiting for approval", () => {
+  function setup(status) {
+    const sent = [];
+    globalThis.fetch = vi.fn(async (url, init = {}) => {
+      if (String(url).includes("jwk")) return new Response(JSON.stringify({ keys: [jwk] }));
+      if (String(url).includes("firestore")) return new Response(JSON.stringify({ fields: { status: { stringValue: status }, name: { stringValue: "Sis <b>" } } }));
+      if (String(url).includes("resend")) {
+        sent.push(JSON.parse(init.body));
+        return new Response("{}");
+      }
+      return new Response("{}", { status: 404 });
+    });
+    return sent;
+  }
+  const ask = async (uid, env = { RESEND_API_KEY: "re_x" }) =>
+    (await worker.fetch(new Request("https://srv.dev/signup-notice", { method: "POST", headers: { authorization: `Bearer ${await token({ sub: uid })}` } }), env)).json();
+
+  it("emails the admin once a day for a waiting user, escaping the name", async () => {
+    const sent = setup("pending");
+    expect((await ask("wait1")).sent).toBe(true);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toContain("waiting for approval");
+    expect(sent[0].html).toContain("Sis &lt;b&gt;");
+    expect(sent[0].html).toContain("https://srv.dev/admin/");
+    expect((await ask("wait1")).reason).toBe("already_sent");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("sends nothing for approved users, without the key, or when signed out", async () => {
+    const sent = setup("active");
+    expect((await ask("ok1")).reason).toBe("not_waiting");
+    expect((await ask("wait2", {})).reason).toBe("not_configured");
+    const r = await worker.fetch(new Request("https://srv.dev/signup-notice", { method: "POST" }), { RESEND_API_KEY: "re_x" });
+    expect(r.status).toBe(401);
+    expect(sent).toHaveLength(0);
+  });
+});

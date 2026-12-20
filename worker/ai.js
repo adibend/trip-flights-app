@@ -4,6 +4,8 @@
 // screen and under their daily limit. Usage is counted in their Firestore profile, written with
 // their own token, so firestore.rules still apply.
 const PROJECT = "trip-flights";
+// Resend's shared sender, usable without a domain of our own (it delivers to the account owner only).
+const RESEND_FROM = ["onboarding", "resend.dev"].join("@");
 const ADMIN_EMAIL = "adibend@gmail.com";
 const MODEL = "openai/gpt-oss-120b";
 const GROQ = "https://api.groq.com/openai/v1/chat/completions";
@@ -109,6 +111,43 @@ async function relay(request, env) {
   return json({ status: r.status, text, setCookie: r.headers.getSetCookie?.() ?? [] });
 }
 
+// ---------------------------------------------------------------- new user waiting for approval
+// The app calls this when a signed-in user's account is still waiting; the server checks that with
+// the user's own token and emails the admin through Resend (its free plan sends only to the
+// account owner, who is the admin). At most one email per user a day.
+const noticed = new Map(); // uid -> day; best effort, per server instance
+export async function signupNotice(request, env, fetchFn = fetch) {
+  if (!env.RESEND_API_KEY) return json({ sent: false, reason: "not_configured" });
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const claims = await verifyToken(token);
+  if (!claims) return json({ error: "signed_out" }, 401);
+  const pr = await fetchFn(fsUrl(claims.sub), { headers: { authorization: `Bearer ${token}` } });
+  if (!pr.ok) return json({ error: "no_profile" }, 403);
+  const f = (await pr.json()).fields || {};
+  if (val(f.status) !== "pending") return json({ sent: false, reason: "not_waiting" });
+  const day = new Date().toISOString().slice(0, 10);
+  if (noticed.get(claims.sub) === day) return json({ sent: false, reason: "already_sent" });
+  noticed.set(claims.sub, day);
+  const who = String(val(f.name) || "").slice(0, 80);
+  const address = String(claims.email || val(f.email) || "").slice(0, 120);
+  const esc = (t) => t.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
+  const adminPage = new URL("/admin/", request.url).toString();
+  const r = await fetchFn("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      from: `Trip Flights <${RESEND_FROM}>`,
+      to: [ADMIN_EMAIL],
+      subject: `Trip Flights: ${who || address} is waiting for approval`,
+      html: `<p><b>${esc(who)}</b> (${esc(address)}) signed up and is waiting for your approval.</p>` +
+        `<p dir="rtl">${esc(who)} נרשם/ה ומחכה לאישור שלך.</p>` +
+        `<p>Approve in the app (Admin) or at <a href="${adminPage}">${adminPage}</a> (home network only).</p>`,
+    }),
+  });
+  console.log(JSON.stringify({ event: "signup_notice", status: r.status }));
+  return json({ sent: r.ok });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -133,6 +172,7 @@ export default {
       return Response.redirect("https://github.com/adibend/trip-flights-app/releases/latest/download/trip-flights.apk", 302);
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, key: Boolean(env.GROQ_API_KEY), relay: true });
     if (request.method === "POST" && url.pathname === "/relay") return relay(request, env);
+    if (request.method === "POST" && url.pathname === "/signup-notice") return signupNotice(request, env);
     if (request.method !== "POST" || url.pathname !== "/chat") return json({ error: "not_found" }, 404);
     if (!env.GROQ_API_KEY) return json({ error: "not_configured" }, 503);
 

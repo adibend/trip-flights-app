@@ -36,6 +36,8 @@ cp -r dist-web dl/app
 npx --yes wrangler@4 deploy | tee deploy.log
 curl -s -X POST "${auth[@]}" -H "content-type: application/json" "$api/scripts/trip-flights-ai/subdomain" -d '{"enabled":true}' >/dev/null || true
 [ -n "${GROQ_API_KEY:-}" ] && printf '%s' "$GROQ_API_KEY" | npx --yes wrangler@4 secret put GROQ_API_KEY --name trip-flights-ai
+[ -n "${RESEND_API_KEY:-}" ] && printf '%s' "$RESEND_API_KEY" | npx --yes wrangler@4 secret put RESEND_API_KEY --name trip-flights-ai
+[ -n "${RESEND_API_KEY:-}" ] || echo "::warning::No RESEND_API_KEY secret: no email when a new user waits for approval"
 [ -n "${ADMIN_IPS:-}" ] && printf '%s' "$ADMIN_IPS" | npx --yes wrangler@4 secret put ADMIN_IPS --name trip-flights-ai
 [ -n "${ADMIN_IPS:-}" ] || echo "::warning::No ADMIN_IPS secret: the web admin page refuses every visitor until it's set"
 

@@ -45,6 +45,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           ADMIN_IPS: ${{ secrets.ADMIN_IPS }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
         run: |
           missing=""
           [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"

@@ -1237,6 +1237,20 @@ const savePrefs = () => {
 };
 
 let watching = false;
+/** A new account waiting for approval: the server emails the admin (once a day at most). */
+async function tellAdminWaiting(uid: string) {
+  const key = `tripflights.waitNotice.${uid}`;
+  const today = new Date().toISOString().slice(0, 10);
+  if (!AI_URL || workbench() || localStorage.getItem(key) === today) return;
+  try {
+    const token = await (await cloud()).idToken();
+    const r = await fetch(`${AI_URL.replace(/\/$/, "")}/signup-notice`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+    if (r.ok) localStorage.setItem(key, today);
+  } catch {
+    /* tried again the next time the app opens */
+  }
+}
+
 /** Starts following the sign-in state (Firebase loads here). */
 async function startAccount() {
   if (watching) return;
@@ -1246,6 +1260,7 @@ async function startAccount() {
     if (p?.uid !== was?.uid) switchAccount(p);
     state.profile = p;
     store.set("signedIn", !!p);
+    if (p?.status === "pending") void tellAdminWaiting(p.uid);
     if (!p) {
       pulled = "";
       if (state.screen === "admin") state.screen = "trip";
