@@ -32,7 +32,7 @@ export interface Prefs { lang?: "en" | "he"; currency?: string }
 export interface CloudTrip { id: string; name: string; kind: string; updatedAt: string; lowest: number | null; data: string }
 export interface CloudError { time: string; build: number; where: string; message: string }
 /** One line of the activity log the admin sees: sign-ins, searches, AI use, errors, admin actions. */
-export type LogKind = "signin" | "search" | "ai" | "error" | "admin";
+export type LogKind = "signin" | "search" | "ai" | "error" | "admin" | "feedback";
 export interface LogEntry { time: string; uid: string; email: string; build: number; kind: LogKind; message: string }
 
 export interface Cloud {

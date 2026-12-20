@@ -392,3 +392,18 @@ details.more[open] > summary { margin-bottom: 12px; }
 .pass-edit { top: 10px; padding: 6px 12px; min-height: 36px; }
 /* Edit trip: Save stays in reach while scrolling the form */
 #settings #save { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 3; box-shadow: 0 6px 18px rgba(15, 27, 76, .25); }
+
+/* Guided tour and feedback */
+.help-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 4px 0 6px; }
+.tour { position: fixed; inset-inline: 0; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 60; display: flex; justify-content: center; padding: 0 12px; pointer-events: none; }
+.tour-card { pointer-events: auto; max-width: 520px; width: 100%; background: var(--surface-1); border: 2px solid var(--accent); border-radius: 18px; padding: 14px 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22); }
+.tour-card h3 { margin: 2px 0 6px; font-size: 1.05rem; }
+.tour-card p { margin: 0 0 10px; line-height: 1.45; }
+.tour-count { color: var(--muted, #667); font-size: 0.8rem; margin: 0 !important; }
+.tour-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.tour-btns .primary { min-width: 96px; }
+.tour-hi { outline: 3px solid var(--accent) !important; outline-offset: 3px; border-radius: 14px; position: relative; z-index: 1; animation: tour-pulse 1.6s ease-in-out 2; }
+@keyframes tour-pulse { 50% { outline-offset: 7px; } }
+@media (prefers-reduced-motion: reduce) { .tour-hi { animation: none; } }
+.fb-card textarea { width: 100%; box-sizing: border-box; }
+.row-btns { display: flex; gap: 8px; margin-top: 8px; }

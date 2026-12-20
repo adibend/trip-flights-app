@@ -19,7 +19,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['time', 'uid', 'email', 'build', 'kind', 'message'])
-        && request.resource.data.kind in ['signin', 'search', 'ai', 'error', 'admin']
+        && request.resource.data.kind in ['signin', 'search', 'ai', 'error', 'admin', 'feedback']
         && request.resource.data.message is string && request.resource.data.message.size() <= 500;
       allow read, delete: if isAdmin();
     }

@@ -153,3 +153,27 @@ describe("new user waiting for approval", () => {
     expect(sent).toHaveLength(0);
   });
 });
+
+describe("feedback", () => {
+  const send = async (body, env = { RESEND_API_KEY: "re_x" }, uid = "fb1") =>
+    worker.fetch(new Request("https://srv.dev/feedback", { method: "POST", headers: { authorization: `Bearer ${await token({ sub: uid })}`, "content-type": "application/json" }, body: JSON.stringify(body) }), env);
+  it("emails the feedback to the admin, escaped, with where it came from", async () => {
+    const mails = [];
+    globalThis.fetch = vi.fn(async (url, init = {}) => {
+      if (String(url).includes("jwk")) return new Response(JSON.stringify({ keys: [jwk] }));
+      if (String(url).includes("resend")) mails.push(JSON.parse(init.body));
+      return new Response("{}");
+    });
+    const r = await send({ text: "Search <is> slow", where: "trip/flights", version: "v3.0.0", build: 71 });
+    expect((await r.json()).sent).toBe(true);
+    expect(mails[0].html).toContain("Search &lt;is&gt; slow");
+    expect(mails[0].html).toContain("trip/flights");
+    expect((await send({ text: "  " })).status).toBe(400);
+    for (let i = 0; i < 10; i++) await send({ text: "x" }, undefined, "fb2");
+    expect((await send({ text: "x" }, undefined, "fb2")).status).toBe(429);
+  });
+  it("refuses callers who are not signed in", async () => {
+    const r = await worker.fetch(new Request("https://srv.dev/feedback", { method: "POST", body: "{}" }), { RESEND_API_KEY: "re_x" });
+    expect(r.status).toBe(401);
+  });
+});

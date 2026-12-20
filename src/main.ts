@@ -17,6 +17,7 @@ import type { Offer } from "./types";
 import { compareUrls } from "./links";
 import { isNative, nativeHttp, type Http } from "./http";
 import { relayHttp } from "./relay-http";
+import { TOUR, highlight, tourCard } from "./tour";
 import { draftTrip } from "./assistant";
 import { AiError, proxyConfig, suggestHubs, type AiConfig, type AiRun } from "./ai";
 import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, FakeCloud, authMessage, today as todayIso, type Cloud, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Profile } from "./cloud";
@@ -84,6 +85,8 @@ interface State {
   askNote: { summary: string; questions: string[] } | null;
   prog: { done: number; total: number; last: string; start: number } | null;
   summary: string; // the outcome of the last search, shown above the details
+  tour: number | null; // guided tour step being shown
+  fb: { open: boolean; text: string; busy: boolean; note: string; error: string };
 }
 
 const store = {
@@ -179,6 +182,8 @@ const state: State = {
   askNote: null,
   prog: null,
   summary: "",
+  tour: null,
+  fb: { open: false, text: "", busy: false, note: "", error: "" },
   toast: "",
   update: null,
 };
@@ -432,7 +437,8 @@ function homeView(): string {
 }
 
 function footer(): string {
-  return `<p class="muted small foot">${t("note")}<br>${VERSION} (build ${BUILD}) · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>`;
+  return `<div class="help-row"><button class="ghost" id="tour-start">${t("tourStart")}</button><button class="ghost" id="feedback">${t("fbOpen")}</button></div>
+  <p class="muted small foot">${t("note")}<br>${VERSION} (build ${BUILD}) · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>`;
 }
 
 function topBar(): string {
@@ -484,6 +490,7 @@ function render() {
   </header>
 
   ${state.accountOpen ? accountCard() : ""}
+  ${state.fb.open ? feedbackCard() : ""}
   ${adminScreen() ? adminView() : `
   ${home ? homeView() : tripScreen()}
   ${footer()}
@@ -492,8 +499,104 @@ function render() {
   ${state.screen === "trip" && state.tab === "flights" ? "" : progressHtml(true)}
   ${home ? "" : tabBar()}
   <div class="tip" id="tip" hidden></div>
+  ${state.tour != null ? tourCard(state.tour) : ""}
 `;
   bind();
+  bindHelp();
+  // Every redraw keeps the tour's highlight; the page only scrolls when the step changes.
+  if (state.tour != null) {
+    highlight(state.tour, tourScrolled !== state.tour);
+    tourScrolled = state.tour;
+  }
+}
+
+// ---------------------------------------------------------------- guided tour and feedback
+let tourScrolled: number | null = null;
+function showTourStep(i: number) {
+  if (i < 0 || i >= TOUR.length) {
+    state.tour = null;
+    store.set("tourSeen", true);
+    document.querySelectorAll(".tour-hi").forEach((e) => e.classList.remove("tour-hi"));
+    render();
+    return;
+  }
+  const step = TOUR[i];
+  state.tour = i;
+  state.accountOpen = false;
+  if (step.screen === "home") state.screen = "home";
+  else {
+    state.screen = "trip";
+    state.tab = step.screen;
+  }
+  render();
+}
+
+function feedbackCard(): string {
+  const f = state.fb;
+  return `<section class="card fb-card" id="sec-feedback">
+    <h2>${t("fbTitle")}</h2>
+    ${state.profile ? `<textarea id="fb-text" rows="4" dir="auto" maxlength="2000" placeholder="${esc(t("fbHint"))}">${esc(f.text)}</textarea>
+    ${f.error ? `<p class="error">${esc(f.error)}</p>` : ""}${f.note ? `<p class="ok">${esc(f.note)}</p>` : ""}
+    <div class="row-btns"><button class="primary" id="fb-send" ${f.busy ? "disabled" : ""}>${t("fbSend")}</button><button class="ghost" id="fb-cancel">${t("fbCancel")}</button></div>`
+    : `<p class="muted">${t("fbSignIn")}</p><div class="row-btns"><button class="primary" id="fb-signin">${t("account")}</button><button class="ghost" id="fb-cancel">${t("fbCancel")}</button></div>`}
+  </section>`;
+}
+
+async function sendFeedback() {
+  const text = state.fb.text.trim();
+  if (!text) return;
+  state.fb.busy = true;
+  state.fb.error = "";
+  render();
+  try {
+    const where = `${state.screen}${state.screen === "trip" ? "/" + state.tab : ""}`;
+    logEvent("feedback", `[${VERSION} ${isNative() ? "android" : "web"} ${where}] ${text}`.slice(0, 500));
+    if (AI_URL && !workbench()) {
+      const token = await (await cloud()).idToken();
+      const r = await fetch(`${AI_URL.replace(/\/$/, "")}/feedback`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ text, where, version: VERSION, build: BUILD, platform: isNative() ? "android" : navigator.userAgent.slice(0, 160) }),
+      });
+      if (!r.ok) throw new Error(`feedback ${r.status}`);
+    }
+    state.fb = { open: true, text: "", busy: false, note: t("fbThanks"), error: "" };
+  } catch {
+    state.fb.busy = false;
+    state.fb.error = t("fbFailed");
+  }
+  render();
+}
+
+function bindHelp() {
+  const on = (id: string, fn: () => void) => {
+    const el = document.getElementById(id);
+    if (el) el.onclick = fn;
+  };
+  on("tour-start", () => showTourStep(0));
+  on("tour-next", () => showTourStep((state.tour ?? 0) + 1));
+  on("tour-back", () => showTourStep((state.tour ?? 0) - 1));
+  on("tour-skip", () => showTourStep(-1));
+  on("feedback", () => {
+    state.fb = { open: true, text: state.fb.text, busy: false, note: "", error: "" };
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  on("fb-cancel", () => {
+    state.fb.open = false;
+    render();
+  });
+  on("fb-signin", () => {
+    state.fb.open = false;
+    state.accountOpen = true;
+    render();
+  });
+  on("fb-send", () => void sendFeedback());
+  const ta = document.getElementById("fb-text") as HTMLTextAreaElement | null;
+  if (ta) ta.oninput = () => {
+    state.fb.text = ta.value;
+    state.fb.note = "";
+  };
 }
 
 /** One row per leg and per alternative: trend, last price and the change since the previous check. */
@@ -596,7 +699,7 @@ function simpleForm(): string {
     <div class="ret ${s.oneWay ? "hidden" : ""}">${date("returnTo", t("fReturnTo"))}</div>
     <label class="field"><span>${t("fPax")}</span><input type="number" inputmode="numeric" min="1" max="9" data-simple="pax" value="${s.pax}"></label>
   </div>
-  <p class="muted small">${t("datesHint")}</p>`;
+  <p class="muted small">${trip().history.length ? "" : `<b>${t("datesExample")}</b> `}${t("datesHint")}</p>`;
 }
 
 function groupForm(): string {
@@ -1136,7 +1239,7 @@ function adminView(): string {
 /** The activity log: newest first, filtered by kind. */
 function activityCard(): string {
   const a = state.admin;
-  const kinds: (LogKind | "all")[] = ["all", "signin", "search", "ai", "error", "admin"];
+  const kinds: (LogKind | "all")[] = ["all", "feedback", "signin", "search", "ai", "error", "admin"];
   const list = a.logs.filter((l) => a.logKind === "all" || l.kind === a.logKind);
   return `<section class="card admin" id="sec-activity">
     <h2>${t("adminActivity")}</h2>
@@ -2136,3 +2239,5 @@ if (isNative()) {
   void syncRunner().then(() => pullRunner());
 }
 render();
+// First visit to the web app: start the guided tour once (it can be replayed from the bottom of any screen).
+if (!isNative() && !workbench() && !store.get<boolean>("tourSeen", false)) showTourStep(0);

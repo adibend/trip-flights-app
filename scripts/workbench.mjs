@@ -662,6 +662,36 @@ await step("Everything is kept after closing and reopening the app", async () =>
   await page.getByText("Cheapest").first().waitFor();
   expect((await page.locator("#trip-pick option").count()) === n, "trips lost on reload");
 });
+await step("Guided tour: every step opens its screen and highlights its control", async () => {
+  await tap("#tour-start");
+  let n = 0;
+  for (;;) {
+    await page.locator(".tour-card").waitFor();
+    await page.waitForTimeout(150);
+    const count = await page.locator(".tour-count").innerText();
+    const [i, total] = count.split("/").map((x) => Number(x.trim()));
+    expect((await page.locator(".tour-hi").count()) === 1, `step ${i} (${await page.locator("#tour-title").innerText()}) highlights nothing`);
+    n++;
+    await page.locator("#tour-next").click();
+    if (i === total) break;
+  }
+  expect((await page.locator(".tour-card").count()) === 0, "the tour stays open after Done");
+  return `${n} steps`;
+});
+await step("Feedback: open, write and send", async () => {
+  await tap("#feedback");
+  await page.locator("#sec-feedback").waitFor();
+  if (await page.locator("#fb-text").count()) {
+    await page.locator("#fb-text").fill("Workbench feedback: the search was clear");
+    await page.locator("#fb-send").click();
+    await page.getByText("Thanks! Your feedback was sent.").waitFor();
+    await tap("#fb-cancel");
+    return "sent";
+  }
+  await page.getByText("Sign in to send feedback").waitFor();
+  await tap("#fb-cancel");
+  return "asks to sign in first";
+});
 await step("No JavaScript errors", async () => { expect(!errors.length, errors.join(" | ")); });
 
 await page.screenshot({ path: `${OUT}/final.png`, fullPage: true });

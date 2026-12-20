@@ -148,6 +148,44 @@ export async function signupNotice(request, env, fetchFn = fetch) {
   return json({ sent: r.ok });
 }
 
+// ---------------------------------------------------------------- feedback from the app
+// Any signed-in user (also one still waiting for approval) can send feedback; it is emailed to the
+// admin. Up to 10 messages per user a day, 2,000 characters each.
+const fbCount = new Map(); // uid -> [day, count]; best effort, per server instance
+const escHtml = (t) => String(t).replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
+export async function feedback(request, env) {
+  const claims = await verifyToken((request.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
+  if (!claims) return json({ error: "signed_out" }, 401);
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "bad_request" }, 400);
+  }
+  const text = String(body.text ?? "").trim().slice(0, 2000);
+  if (!text) return json({ error: "bad_request" }, 400);
+  const day = new Date().toISOString().slice(0, 10);
+  const [d, n] = fbCount.get(claims.sub) ?? [day, 0];
+  const count = d === day ? n + 1 : 1;
+  fbCount.set(claims.sub, [day, count]);
+  if (count > 10) return json({ error: "slow_down" }, 429);
+  const from = String(claims.email || claims.sub).slice(0, 120);
+  const meta = [body.version, body.build && `build ${body.build}`, body.where, body.platform].filter(Boolean).map((x) => String(x).slice(0, 160)).join(" · ");
+  console.log(JSON.stringify({ event: "feedback", chars: text.length }));
+  if (!env.RESEND_API_KEY) return json({ sent: false, reason: "not_configured" });
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      from: `Trip Flights <${RESEND_FROM}>`,
+      to: [ADMIN_EMAIL],
+      subject: `Trip Flights feedback from ${from}`,
+      html: `<p dir="auto" style="white-space:pre-wrap;font-size:15px">${escHtml(text)}</p><hr><p style="color:#667;font-size:12px">${escHtml(from)} · ${escHtml(meta)}</p>`,
+    }),
+  });
+  return json({ sent: r.ok });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -173,6 +211,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, key: Boolean(env.GROQ_API_KEY), relay: true });
     if (request.method === "POST" && url.pathname === "/relay") return relay(request, env);
     if (request.method === "POST" && url.pathname === "/signup-notice") return signupNotice(request, env);
+    if (request.method === "POST" && url.pathname === "/feedback") return feedback(request, env);
     if (request.method !== "POST" || url.pathname !== "/chat") return json({ error: "not_found" }, 404);
     if (!env.GROQ_API_KEY) return json({ error: "not_configured" }, 503);
 

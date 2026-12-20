@@ -102,7 +102,7 @@ function dashboard(): string {
   </main>`;
 }
 
-const LOG_NAMES: Record<LogKind | "all", string> = { all: "All", signin: "Sign-in", search: "Search", ai: "AI", error: "Error", admin: "Admin" };
+const LOG_NAMES: Record<LogKind | "all", string> = { all: "All", feedback: "Feedback", signin: "Sign-in", search: "Search", ai: "AI", error: "Error", admin: "Admin" };
 function activity(): string {
   const list = state.logs.filter((l) => state.logKind === "all" || l.kind === state.logKind);
   return `<section class="card"><div class="aw-head"><h2>Activity log</h2><span class="sp"></span><button class="link" id="aw-report" title="Everything in one file: people, activity, error reports and recent builds. Attach it in the chat to have it checked.">Download report</button>
