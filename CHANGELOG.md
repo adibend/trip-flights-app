@@ -4,6 +4,16 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.3.0
+A new look, simple and clear: one question to start, three short steps, the price first.
+- Start screen: "Where to?" with one search box, popular places, "Say it in words" (AI) and "Meet in the middle" (group trip), and my trips below.
+- New trip in 3 steps: from where, when (one calendar, round trip or one way, flexible by 3 days) and who's flying; the search then runs by itself.
+- Trip screen: the cheapest price at the top, the 3 best options as tickets, and only 3 tabs (Flights, Hotels, Price). "Edit" opens the full trip form.
+- Hotels and Price explain what to do before the first search instead of showing $0.
+- Calmer colours (navy, warm gold, sage), Rubik and Fredoka fonts with Hebrew, one set of line icons, bigger text and 48px buttons, dark mode included.
+- Currency, language and the guided tour moved to the account menu; feedback stays at the top of the start screen.
+- Update check also when the app returns to the front, and the update banner shows on every screen.
+
 ## v2.2.0
 The app now also runs in any browser (iPhone, Android, computer), always the same version as the Android app.
 - The app also runs in a browser at /app on the server. Searches go through the server's new search relay, which only serves signed-in, approved users, only reaches Google Flights, Wizz Air and Ryanair, and allows 40 requests a minute per person.

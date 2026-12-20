@@ -190,18 +190,46 @@ page.on("pageerror", (e) => errors.push(e.message));
 page.on("dialog", (d) => d.accept());
 ctx.on("page", (p) => p.url() !== "about:blank" && opened.push(p.url()));
 
-/** Screens: the trips list (home) and, inside a trip, the Flights / Hotels / Alerts / Trip tabs. */
+/** Screens: the start screen (home), the new-trip wizard, and inside a trip the Flights / Hotels / Price
+ * tabs plus the full form behind "Edit". */
+const tripCount = () => page.evaluate(() => window.__tf.trips().length);
+const activeId = () => page.evaluate(() => window.__tf.active());
+const openActive = async () => {
+  if (!(await page.locator("#sec-start").count())) return;
+  const card = page.locator(`[data-open="${await activeId()}"]`);
+  if (await card.count()) await card.click();
+  else await page.evaluate(() => window.__tf.open()); // a trip without a destination has no card on the start screen
+  await page.waitForTimeout(150);
+};
 const goTab = async (tab) => {
-  if (tab === "home") { if (await page.locator("#sec-trips").count()) return; }
-  else if (await page.locator(`.tabbar [data-go="${tab}"].on`).count()) return;
+  if (tab === "home") {
+    if (await page.locator("#sec-start").count()) return;
+    await page.locator('[data-go="home"]').first().click();
+    await page.locator("#sec-start").waitFor();
+    return;
+  }
+  await openActive();
+  if (await page.locator(`.tabbar [data-go="${tab}"].on`).count()) return;
+  if (tab === "setup" && (await page.locator("#settings").count())) return;
   await page.locator(`[data-go="${tab}"]`).first().click();
   await page.waitForTimeout(150);
 };
 const openSetup = async () => {
-  if (await page.locator("[data-place]").first().isVisible().catch(() => false)) return;
-  if (await page.locator("#sec-trips").count()) await page.locator("[data-open]").first().click();
+  if (await page.locator("#settings [data-place]").first().isVisible().catch(() => false)) return;
   await goTab("setup");
   await page.locator("[data-place]").first().waitFor();
+};
+/** Currency, language and the admin page live in the account menu on the start screen. */
+const openAccount = async () => {
+  await goTab("home");
+  if (!(await page.locator("#sec-account").count())) await tap("#acct");
+  await page.locator("#sec-account").waitFor();
+};
+const setCurrency = async (c) => {
+  await openAccount();
+  await page.locator("#cur").selectOption(c);
+  await page.waitForTimeout(400);
+  await openActive();
 };
 const save = async () => { await page.locator("#save").click(); await page.waitForTimeout(300); };
 const search = async (re = /Search finished|No flights found|No complete itinerary/) => {
@@ -216,23 +244,42 @@ const threeOptions = async () => {
   return card;
 };
 
-await step("App opens in English", async () => {
+await step("App opens in English on the start screen", async () => {
   await page.goto(BASE);
-  // A new user starts on the new trip's setup screen.
-  await page.getByText("Trip setup").first().waitFor();
+  // A new user starts on "where to?" with a search box and popular places.
+  await page.locator("#start-to").waitFor();
+  expect((await page.locator("[data-dest]").count()) >= 4, "no popular places");
+  await page.screenshot({ path: `${OUT}/start.png` });
 });
-await step("Language switch to Hebrew and back", async () => {
+await step("Language switch to Hebrew and back (account menu)", async () => {
+  await openAccount();
   await page.locator("#lang").click();
-  await page.getByText("הגדרות הטיול").first().waitFor();
+  await page.getByText("לאן טסים?").first().waitFor();
   expect((await page.locator("html").getAttribute("dir")) === "rtl", "page is not right-to-left in Hebrew");
   await page.locator("#lang").click();
-  await page.getByText("Trip setup").first().waitFor();
+  await page.getByText("where to?").first().waitFor();
+  await tap("#acct-close");
 });
-await step("Set up TLV → Warsaw (place search by city name)", async () => {
-  await openSetup();
-  await page.locator('[data-place="to"]').fill("Warsaw");
-  await save();
-  await page.locator("h1", { hasText: "Tel Aviv → Warsaw" }).waitFor();
+await step("Wizard: Warsaw by city name, dates on the calendar, travellers, then the search runs", async () => {
+  await page.locator("#start-to").fill("Warsaw");
+  await page.locator("#start-to").press("Enter");
+  await page.locator("#sec-wizard").waitFor();
+  await page.getByText("When are you flying?").waitFor();
+  await tap("#wiz-next");
+  await page.getByText("Pick a departure date").waitFor();
+  const days = page.locator(".day:not([disabled])");
+  await days.nth(12).click();
+  await days.nth(18).click();
+  expect((await page.locator(".day.sel").count()) === 2 && (await page.locator(".day.mid").count()) >= 5, "date range not shown on the calendar");
+  await page.locator("label.toggle-row").click(); // flexible by 3 days: a range around each date
+  expect(await page.locator("#wiz-flex").isChecked(), "flexible dates didn't switch on");
+  await page.screenshot({ path: `${OUT}/wizard-dates.png` });
+  await tap("#wiz-next");
+  await page.getByText("Who's flying?").waitFor();
+  await tap("#wiz-next");
+  await page.locator(".trip-head h1", { hasText: "Warsaw" }).waitFor();
+  await page.getByText(/Search finished/).first().waitFor({ timeout: 120000 });
+  expect((await tripCount()) === 1, "the wizard made a second trip instead of filling the empty one");
 });
 let total1 = 0;
 await step("Search: 3 options with prices and booking buttons", async () => {
@@ -291,14 +338,11 @@ await step("3 travellers: prices are for all travellers", async () => {
   return `$${total1} → $${total3} (×${ratio.toFixed(2)})`;
 });
 await step("Currency: EUR and ILS at the day's rate, back to USD", async () => {
-  await page.locator("#cur").selectOption("EUR");
-  await page.waitForTimeout(500);
+  await setCurrency("EUR");
   expect((await text()).includes("€"), "no € amounts");
-  await page.locator("#cur").selectOption("ILS");
-  await page.waitForTimeout(500);
+  await setCurrency("ILS");
   expect((await text()).includes("₪"), "no ₪ amounts");
-  await page.locator("#cur").selectOption("USD");
-  await page.waitForTimeout(300);
+  await setCurrency("USD");
 });
 await step("Wizz fares quoted in EUR show the rate and its date", async () => {
   const t = await text();
@@ -419,12 +463,12 @@ await step("Checkboxes sit next to their labels", async () => {
   expect(await stops.isDisabled(), "max stops editable while direct-only is on");
 });
 const signOut = async () => {
-  if (!(await page.locator("#sec-account").count())) await tap("#acct");
+  await openAccount();
   await tap("#au-out");
   await page.locator("#acct:not(.in)").waitFor();
 };
 const signInAs = async (email, password, name, create = false) => {
-  if (!(await page.locator("#sec-account").count())) await tap("#acct");
+  await openAccount();
   if (create && (await page.locator("#au-mode", { hasText: "Create an account" }).count())) await tap("#au-mode");
   if (!create && (await page.locator("#au-mode", { hasText: "already have" }).count())) await tap("#au-mode");
   if (create) await page.locator("#au-name").fill(name);
@@ -441,28 +485,32 @@ await step("Smart routes (AI): locked until you sign in", async () => {
   expect(!(await page.locator("#ai-key, #ai-settings").count()), "an API key field is still shown");
 });
 await step("Account: wrong password, then a new account waits for approval", async () => {
-  await tap("#acct");
+  await openAccount();
   await page.locator("#au-email").fill("sister@example.com");
   await page.locator("#au-pass").fill("nope");
   await tap("#au-go");
   await page.getByText("Wrong email or password").first().waitFor();
-  const before = await page.locator("#trip-pick option").count();
+  const before = await tripCount();
   await signInAs("cousin@example.com", "secret1", "Cousin", true);
-  await page.locator(".pass .hello", { hasText: "Hi Cousin" }).waitFor();
-  expect((await page.locator("#trip-pick option").count()) === before, "the phone's trips didn't move into the new account");
+  await goTab("home");
+  await page.locator(".start-hello", { hasText: "Hi Cousin" }).waitFor();
+  expect((await tripCount()) === before, "the phone's trips didn't move into the new account");
   if (!(await page.locator("#sec-account").count())) await tap("#acct");
   await page.locator("#sec-account", { hasText: "Waiting for approval" }).waitFor();
-  expect(!(await page.locator('.tabbar [data-go="admin"]').count()), "admin tab shown to a normal user");
+  expect(!(await page.locator("#go-admin").count()), "admin page offered to a normal user");
   await page.locator("#sec-account").screenshot({ path: `${OUT}/account-pending.png` });
+  await tap("#acct-close");
+  await goTab("flights");
   expect(await page.locator("#ai-go").isDisabled(), "AI open before approval");
   await page.locator("#sec-ai", { hasText: "Waiting for approval" }).waitFor();
 });
 await step("Admin: sees everyone, approves, sets a limit, reads trips and errors", async () => {
   await signOut();
   await signInAs("adibend@gmail.com", "admin123", "Adi", true);
-  const adminTrips = await page.locator("#trip-pick option").allInnerTexts();
-  expect(adminTrips.length === 1 && !adminTrips.some((x) => /Reference trip|Warsaw/.test(x)), `the admin sees another person's trips: ${adminTrips.join(", ")}`);
-  await tap('.tabbar [data-go="admin"]');
+  const adminTrips = await page.evaluate(() => window.__tf.trips().map((x) => `${x.name} ${x.to}`));
+  expect(adminTrips.length === 1 && !adminTrips.some((x) => /Reference trip|WAW/.test(x)), `the admin sees another person's trips: ${adminTrips.join(", ")}`);
+  await openAccount();
+  await tap("#go-admin");
   await page.locator("#sec-admin .admin-user", { hasText: "cousin@example.com" }).waitFor();
   const kp = await page.locator(".akpis").innerText();
   expect(/Users\s*4/.test(kp) && /Waiting\s*2/.test(kp), `admin KPIs: ${kp.replace(/\n/g, " ")}`);
@@ -495,8 +543,9 @@ await step("Admin: sees everyone, approves, sets a limit, reads trips and errors
 });
 await step("Approved user: AI unlocked with a daily allowance", async () => {
   await signInAs("cousin@example.com", "secret1");
+  await goTab("flights");
   await page.locator("#sec-ai", { hasText: "10 of 10 AI requests left today" }).waitFor();
-  expect((await page.locator("#trip-pick option").count()) >= 2, "the cousin's own trips didn't come back after signing in again");
+  expect((await tripCount()) >= 2, "the cousin's own trips didn't come back after signing in again");
   expect(!(await page.locator("#ai-go").isDisabled()), "AI still locked after approval");
 });
 await step("Smart routes (AI): suggestions are priced with real fares and ranked", async () => {
@@ -530,13 +579,14 @@ await step("Smart routes (AI): remove AI cities", async () => {
 });
 await step("Plan with AI: a request in Hebrew becomes a trip to check, save and search", async () => {
   await goTab("home");
-  const n = await page.locator("[data-open]").count();
+  const n = await tripCount();
+  if (!(await page.locator("#ask-text").count())) await tap("#start-ai");
   await page.locator("#ask-text").fill("אחותי רוצה לטוס מתל אביב לוורשה ב-10 עד 14 בפברואר, שני אנשים, רק טיסות ישירות");
   await tap("#ask-go");
   await page.getByText("Trip created").first().waitFor();
   const call = aiCalls[aiCalls.length - 1];
   expect(/Request: אחותי רוצה לטוס/.test(call.body.messages[1].content), "request not sent to the model");
-  expect((await page.locator("#trip-pick option").count()) === n + 1, "no new trip");
+  expect((await tripCount()) === n + 1, "no new trip");
   expect((await page.locator('[data-place="to"]').inputValue()).includes("WAW"), "destination not filled");
   expect((await page.locator('[data-simple="departFrom"]').inputValue()) === "2027-02-10", "dates not filled");
   expect((await page.locator('[data-simple="pax"]').inputValue()) === "2", "travellers not filled");
@@ -544,7 +594,7 @@ await step("Plan with AI: a request in Hebrew becomes a trip to check, save and 
   expect(/מודלין/.test(await page.locator("#sec-ask").innerText()), "the model's question isn't shown");
   await page.locator("#sec-ask").screenshot({ path: `${OUT}/ask-card.png` });
   await save();
-  await page.locator("h1", { hasText: "אחותי לוורשה" }).waitFor();
+  await page.locator(".trip-head h1", { hasText: "אחותי לוורשה" }).waitFor();
   await search(/Search finished/);
   const card = await threeOptions();
   expect(/10\.02/.test(await card.innerText()), "options aren't on 10.02");
@@ -553,7 +603,7 @@ await step("Plan with AI: a request in Hebrew becomes a trip to check, save and 
 await step("Trips are backed up to the account (seen by the admin)", async () => {
   await page.waitForTimeout(2500);
   const n = await page.evaluate(() => [...window.__fakeCloud.users.values()].find((u) => u.email === "cousin@example.com").trips.length);
-  const local = await page.locator("#trip-pick option").count();
+  const local = await tripCount();
   expect(n === local, `account has ${n} trips, phone has ${local}`);
   return `${n} trips synced`;
 });
@@ -601,7 +651,7 @@ await step("Trip cost adds flights + hotels + extras", async () => {
   await page.locator('[data-extra="bagFlights"]').fill("2"); await page.locator('[data-extra="bagFlights"]').dispatchEvent("change");
   await page.waitForTimeout(300);
   const withBags = await total();
-  const people = Number(((await page.locator(".pass-strip span").first().innerText()).match(/(\d+) travell?ers?/) || [])[1]);
+  const people = Number(((await page.locator(".trip-head p").first().innerText()).match(/(\d+) travell?ers?/) || [])[1]);
   expect(Math.abs(withBags - after - 20 * 2 * people) < 1, `bags added ${withBags - after}, expected ${20 * 2 * people}`);
   return `$${before} → +$100 other → +$${20 * 2 * people} bags (${people} people × 2 flights) = $${withBags}`;
 });
@@ -625,20 +675,20 @@ await step("Export trip to a file", async () => {
   return `${j.trip.kind} trip`;
 });
 await step("Import the exported trip", async () => {
-  const n = await page.locator("#trip-pick option").count();
+  const n = await tripCount();
   await page.locator("#trip-import").setInputFiles(exported);
   await page.getByText("Trip added").first().waitFor();
-  expect((await page.locator("#trip-pick option").count()) === n + 1, "trip count didn't grow");
+  expect((await tripCount()) === n + 1, "trip count didn't grow");
 });
 await step("Switch trips and delete one", async () => {
-  const n = await page.locator("#trip-pick option").count();
+  const n = await tripCount();
   await openSetup();
   await page.locator("#trip-del").click();
   await page.waitForTimeout(300);
-  expect((await page.locator("#trip-pick option").count()) === n - 1, "trip not deleted");
-  const first = await page.locator("#trip-pick option").first().getAttribute("value");
-  await page.locator("#trip-pick").selectOption(first);
-  await page.waitForTimeout(300);
+  expect((await tripCount()) === n - 1, "trip not deleted");
+  await goTab("home");
+  await page.locator("[data-open]").first().click();
+  await page.locator(".trip-head").waitFor();
 });
 await step("New trip with my own dates and places (sister: TLV → WAW)", async () => {
   await goTab("home");
@@ -649,7 +699,7 @@ await step("New trip with my own dates and places (sister: TLV → WAW)", async 
   await page.locator('[data-simple="returnFrom"]').fill("2027-03-17");
   await page.locator('[data-simple="returnTo"]').fill("2027-03-18");
   await save();
-  await page.locator("h1", { hasText: "Tel Aviv → Warsaw" }).waitFor();
+  await page.locator(".trip-head h1", { hasText: "Warsaw" }).waitFor();
   await page.getByText("10.03–12.03").first().waitFor();
   await search(/Search finished/);
   const card = await threeOptions();
@@ -657,12 +707,13 @@ await step("New trip with my own dates and places (sister: TLV → WAW)", async 
   return "flights on 10-12.03 / 17-18.03";
 });
 await step("Everything is kept after closing and reopening the app", async () => {
-  const n = await page.locator("#trip-pick option").count();
+  const n = await tripCount();
   await page.reload();
-  await page.getByText("Cheapest").first().waitFor();
-  expect((await page.locator("#trip-pick option").count()) === n, "trips lost on reload");
+  await page.locator("#sec-start").waitFor();
+  expect((await tripCount()) === n && (await page.locator("[data-open]").count()) >= 2, "trips lost on reload");
 });
 await step("Guided tour: every step opens its screen and highlights its control", async () => {
+  await goTab("home");
   await tap("#tour-start");
   let n = 0;
   for (;;) {
@@ -679,7 +730,8 @@ await step("Guided tour: every step opens its screen and highlights its control"
   return `${n} steps`;
 });
 await step("Feedback: open, write and send", async () => {
-  await tap("#feedback");
+  await goTab("home");
+  await tap("#feedback-top");
   await page.locator("#sec-feedback").waitFor();
   if (await page.locator("#fb-text").count()) {
     await page.locator("#fb-text").fill("Workbench feedback: the search was clear");

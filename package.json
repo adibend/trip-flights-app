@@ -24,6 +24,8 @@
     "@capacitor/local-notifications": "^9.0.0",
     "@capacitor/share": "^9.0.2",
     "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource-variable/rubik": "^5.3.1",
+    "@fontsource/fredoka": "^5.3.1",
     "d3-geo": "^3.1.2",
     "firebase": "^13.5.1",
     "topojson-client": "^3.1.0",

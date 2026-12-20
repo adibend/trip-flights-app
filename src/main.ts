@@ -1,4 +1,6 @@
-import "@fontsource-variable/manrope";
+import "@fontsource-variable/rubik";
+import "@fontsource/fredoka/500.css";
+import "@fontsource/fredoka/600.css";
 import { RELEASE_LABELS_EN, RELEASE_LABELS_HE, fetchReleases, fetchRuns, releasesCard, type BuildRun, type Release } from "./releases";
 import "./style.css";
 import { Browser } from "@capacitor/browser";
@@ -18,6 +20,7 @@ import { compareUrls } from "./links";
 import { isNative, nativeHttp, type Http } from "./http";
 import { relayHttp } from "./relay-http";
 import { TOUR, highlight, tourCard } from "./tour";
+import { icon, type IconName } from "./icons";
 import { draftTrip } from "./assistant";
 import { AiError, proxyConfig, suggestHubs, type AiConfig, type AiRun } from "./ai";
 import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, FakeCloud, authMessage, today as todayIso, type Cloud, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Profile } from "./cloud";
@@ -73,7 +76,9 @@ interface State {
   authBusy: boolean;
   authError: string;
   authNote: string;
-  screen: "home" | "trip" | "admin";
+  screen: "home" | "trip" | "admin" | "wizard";
+  startErr: string;
+  askOpen: boolean;
   tab: "flights" | "hotels" | "alerts" | "setup";
   moreOpen: boolean;
   admin: { users: Profile[]; loading: boolean; error: string; open: Record<string, { trips: CloudTrip[]; errors: CloudError[] } | "loading">; logs: LogEntry[]; logKind: LogKind | "all"; rel: { releases: Release[]; runs: BuildRun[]; error: string; loading: boolean } };
@@ -183,14 +188,15 @@ const state: State = {
   prog: null,
   summary: "",
   tour: null,
+  startErr: "",
+  askOpen: false,
   fb: { open: false, text: "", busy: false, note: "", error: "" },
   toast: "",
   update: null,
 };
 if (!state.trips.some((x) => x.id === state.activeId)) state.activeId = state.trips[0].id;
-// A brand-new trip with no destination yet opens its setup; with several trips the app opens on the trips list.
-if (trip().kind === "simple" && !codeList(trip().simple.to).length) { state.settingsOpen = true; state.tab = "setup"; state.screen = "trip"; state.tab = "setup"; }
-else if (state.trips.length > 1) state.screen = "home";
+// The app opens on the start screen: "where are we flying?" and the trips already planned.
+state.screen = "home";
 
 setLang(store.get<Lang>("lang", "en"));
 setCurrency(store.get<Currency>("currency", "USD"));
@@ -326,61 +332,10 @@ function placeDatalist(): string {
 
 // ---------------------------------------------------------------- hero
 /** The trip as a boarding pass: route codes, dates and travellers; the stub holds the prices. */
-function boardingPass(): string {
-  const tr = trip();
-  let from = "", to = "", via = "";
-  if (tr.kind === "simple") {
-    from = codeList(tr.simple.from)[0] ?? "";
-    to = codeList(tr.simple.to)[0] ?? "";
-  } else {
-    from = codeList(M().groups[0]?.home ?? "")[0] ?? "";
-    to = codeList(M().dest)[0] ?? "";
-    via = t("stopover");
-  }
-  const end = (code: string) => `<div class="pass-end"><b>${code ? esc(code) : "···"}</b><span>${code ? esc(place(code)) : "&nbsp;"}</span></div>`;
-  return `<div class="pass">
-    <div class="pass-main">
-      <button class="pass-edit" data-go="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>${t("editTrip")}</button>
-      ${state.profile ? `<p class="hello">${t("hello", { name: esc((state.profile.name || state.profile.email).split(" ")[0]) })}</p>` : ""}
-      <h1>${esc(tr.name || defaultName(tr))}</h1>
-      <div class="pass-route">${end(from)}<div class="pass-path"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><i></i>${via ? `<small>${esc(via)}</small>` : ""}</div>${end(to)}</div>
-      <p class="sub">${esc(subtitle())}</p>
-      ${countdown()}
-    </div>
-    <div class="pass-stub">${tr.kind === "simple" ? simpleKpis() : groupKpis()}</div>
-  </div>`;
-}
 
-/** The trip in one line, for the tabs other than Flights. */
-function passStrip(): string {
-  const tr = trip();
-  const codes = routeCodes(tr);
-  const best = currentBest();
-  return `<div class="pass-strip"><div><b dir="ltr">${esc(codes || tr.name || defaultName(tr))}</b><span>${esc(subtitle())}</span></div>${best != null ? `<b class="ps-price">${usd(best)}</b>` : ""}${state.tab === "setup" ? "" : `<button class="pass-edit inline" data-go="setup" aria-label="${t("navTrip")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>`}</div>`;
-}
 
-function simpleKpis(): string {
-  const tr = trip();
-  const s = tr.simple;
-  const res = tr.simpleSaved;
-  const best = res ? bestCombos(res.outbound, res.inbound, s.oneWay)[0] : undefined;
-  return kpiPair(s.oneWay ? t("bestOneWay") : t("bestRound"), best ? usd(best.total) : "—",
-    `${best ? comboDates(best) : res ? t("noneSimple") : t("never")}${changeHint()}`, res?.time);
-}
 
-function groupKpis(): string {
-  const tr = trip();
-  const best = rows()[0];
-  return kpiPair(t("bestNow"), best ? usd(best.total) : "—",
-    `${best ? esc(best.name) + (best.recorded ? " · " + t("recorded") : "") : ""}${changeHint()}`, tr.multiSaved?.time);
-}
 
-function kpiPair(label: string, value: string, hint: string, time?: string): string {
-  const tr = trip();
-  return `<div class="kpi main"><span class="label">${label}</span><span class="value">${value}</span><span class="hint">${hint}</span></div>
-    <div class="kpi"><span class="label">${t("record")}</span><span class="value">${tr.lowest != null ? usd(tr.lowest) : "—"}</span>
-      <span class="hint">${t("lastSearch")}: ${time ? fmtTime(time) : t("never")}</span></div>`;
-}
 
 /** "More" section: the extra detail stays one tap away instead of making the screen long. */
 function moreBlock(inner: string, label: string): string {
@@ -389,16 +344,11 @@ function moreBlock(inner: string, label: string): string {
 
 /** Bottom tab bar of a trip: each tab is its own screen. */
 function tabBar(): string {
-  const icon = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-  const tabs: [string, string, string][] = [
-    ["flights", t("navFlights"), "M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"],
-    ["hotels", t("navHotels"), "M3 19V6M3 14h18v5M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11.5a1.5 1.5 0 1 0 0-.01"],
-    ["alerts", t("navAlerts"), "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"],
-    ["setup", t("navTrip"), "M4 20h4L19 9l-4-4L4 16zM14 6l4 4"],
-  ];
-  if (isAdmin()) tabs.push(["admin", t("navAdmin"), "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4"]);
-  const on = (id: string) => (id === "admin" ? state.screen === "admin" : state.screen === "trip" && state.tab === id);
-  return `<nav class="tabbar" style="grid-template-columns: repeat(${tabs.length}, 1fr)">${tabs.map(([id, label, d]) => `<button data-go="${id}" class="${on(id) ? "on" : ""}" ${on(id) ? `aria-current="page"` : ""}>${icon(d)}<span>${label}</span></button>`).join("")}</nav>`;
+  const tabs: [State["tab"], string, IconName][] = [["flights", t("navFlights"), "plane"], ["hotels", t("navHotels"), "bed"], ["alerts", t("navAlerts"), "bell"]];
+  return `<nav class="tabbar" style="grid-template-columns: repeat(${tabs.length}, 1fr)">${tabs.map(([id, label, ic]) => {
+    const on = state.screen === "trip" && state.tab === id;
+    return `<button data-go="${id}" class="${on ? "on" : ""}" ${on ? `aria-current="page"` : ""}>${icon(ic, 24)}<span>${label}</span></button>`;
+  }).join("")}</nav>`;
 }
 
 // ---------------------------------------------------------------- trips list (home)
@@ -427,14 +377,6 @@ function walletCard(x: Trip, i: number): string {
       ${ch ? `<span class="hchg ${ch < 0 ? "down" : "up"}">${ch < 0 ? "▼" : "▲"} ${usd(Math.abs(ch))}</span>` : ""}</span></span>
   </button>`;
 }
-function homeView(): string {
-  return `<section class="wallet" id="sec-trips">
-    <div class="row-head"><h2>${t("myTrips")}</h2><span class="muted small">${state.trips.length === 1 ? t("walletOne") : t("walletCount", { n: state.trips.length })}</span></div>
-    ${state.trips.map(walletCard).join("")}
-    <button class="primary" id="trip-new">+ ${t("newTrip")}</button>
-  </section>
-  ${assistantCard()}`;
-}
 
 function footer(): string {
   return `<div class="help-row"><button class="ghost" id="tour-start">${t("tourStart")}</button><button class="ghost" id="feedback">${t("fbOpen")}</button></div>
@@ -442,16 +384,11 @@ function footer(): string {
 }
 
 function topBar(): string {
-  const tr = trip();
-  const home = state.screen === "home";
+  const back = state.screen === "admin" ? `<button class="round-btn" data-go="home" aria-label="${t("myTrips")}">${icon(getLang() === "he" ? "right" : "left", 22)}</button>` : "";
   return `<div class="topbar">
-      ${home ? `<h1 class="brand">Trip Flights</h1>` : `<button class="ghost back" data-go="home" aria-label="${t("myTrips")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${getLang() === "he" ? "M9 6l6 6-6 6" : "M15 6l-6 6 6 6"}"/></svg><span class="lbl">${t("myTrips")}</span></button>
-      <select id="trip-pick" aria-label="${t("trips")}">
-        ${state.trips.map((x) => `<option value="${x.id}" ${x.id === tr.id ? "selected" : ""}>${esc(x.name || defaultName(x))}</option>`).join("")}
-      </select>`}
-      <select id="cur" aria-label="${t("currency")}">${CURRENCIES.map((c) => `<option ${c === getCurrency() ? "selected" : ""}>${c}</option>`).join("")}</select><button class="ghost lang" id="lang">${getLang() === "he" ? "EN" : "עב"}</button>
-      <button class="ghost fb-top" id="feedback-top" aria-label="${t("fbOpen")}" title="${t("fbOpen")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></button>
-      <button class="avatar ${state.profile ? "in" : ""}" id="acct" aria-label="${t("account")}">${state.profile ? esc((state.profile.name || state.profile.email).slice(0, 1).toUpperCase()) : `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>`}</button>
+      ${back}<span class="brand">Trip Flights</span><span class="sp"></span>
+      <button class="round-btn" id="feedback-top" aria-label="${t("fbOpen")}" title="${t("fbOpen")}">${icon("chat", 21)}</button>
+      <button class="avatar ${state.profile ? "in" : ""}" id="acct" aria-label="${t("account")}">${state.profile ? esc((state.profile.name || state.profile.email).slice(0, 1).toUpperCase()) : icon("user", 21)}</button>
     </div>`;
 }
 
@@ -461,11 +398,13 @@ function tripScreen(): string {
   const search = `<section class="card" id="sec-search">${canSearch() ? searchPanel() : `<p class="muted">${t("webOnly")}</p>`}</section>`;
   switch (state.tab) {
     case "hotels": {
+      if (currentBest() == null) return emptyState("hotels");
       const stops = stopsFor(tr.kind, tr.simple, tr.multi, bestPlan(), tr.x);
       const people = tr.kind === "simple" ? tr.simple.pax : totalPax(tr.multi);
       return hotelsPanel(stops, tr.x) + costPanel(currentBest(), stops, tr.x, people);
     }
     case "alerts":
+      if (currentBest() == null && !tr.history.length) return emptyState("alerts");
       return trackingPanel(state.tracking, tr.x, firstFlightDate(), currentBest(), tr.lowest, isNative()) + legHistory() +
         (tr.history.some((h) => h.best != null) ? `<section class="card"><h2>${t("history")}</h2>
     ${historyChart(tr.history, tr.lowest ?? Math.min(...tr.history.filter((h) => h.best != null).map((h) => h.best!)), (iso) => new Date(iso).toLocaleDateString(getLang() === "he" ? "he-IL" : "en-GB", { day: "2-digit", month: "2-digit" }))}
@@ -478,32 +417,294 @@ function tripScreen(): string {
   }
 }
 
+// ---------------------------------------------------------------- start screen and new-trip wizard
+interface Wiz { step: 1 | 2 | 3; from: string; to: string; oneWay: boolean; depart: string; ret: string; flex: boolean; pax: number; direct: boolean; month: string; err: string }
+let wiz: Wiz | null = null;
+const POPULAR = ["London", "Rome", "Athens", "Budapest", "Barcelona", "Paris"];
+const isoAdd = (iso: string, days: number) => new Date(Date.parse(iso + "T12:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
+const cityOf = (codes: string) => (codeList(codes)[0] ? place(codeList(codes)[0]) : "");
+const planned = () => state.trips.filter((x) => (x.kind === "simple" ? codeList(x.simple.to).length > 0 : codeList(x.multi.dest).length > 0));
+
+function startView(): string {
+  const p = state.profile;
+  const first = p ? esc((p.name || p.email).split(/[\s@]/)[0]) : "";
+  const chips = POPULAR.map((c) => {
+    const codes = parsePlaces(c);
+    return codes.length ? `<button class="chip-place" data-dest="${esc(codes.join(","))}">${icon("pin", 16)}<span>${esc(place(codes[0]))}</span></button>` : "";
+  }).join("");
+  const trips = planned();
+  return `<section class="start" id="sec-start">
+    <div class="start-blob" aria-hidden="true"></div>
+    ${first ? `<p class="start-hello">${t("startHello", { name: first })}</p>` : ""}
+    <h1 class="start-title">${t("startTitle")}</h1>
+    <label class="start-search" id="start-search">${icon("search", 24)}
+      <input type="text" id="start-to" list="dl-places" placeholder="${esc(t("startSearch"))}" autocomplete="off" spellcheck="false" aria-label="${esc(t("startSearch"))}"></label>
+    ${state.startErr ? `<p class="error">${esc(state.startErr)}</p>` : ""}
+    <div class="chips">${chips}</div>
+    <div class="shortcuts">
+      <button class="shortcut blue" id="start-ai"><span class="sc-ic">${icon("spark", 24)}</span><b>${t("startAi")}</b><span>${t("startAiHint")}</span></button>
+      <button class="shortcut green" id="start-group"><span class="sc-ic">${icon("users", 24)}</span><b>${t("startGroup")}</b><span>${t("startGroupHint")}</span></button>
+    </div>
+  </section>
+  ${state.askOpen || state.askNote ? assistantCard() : ""}
+  ${trips.length ? `<section class="wallet" id="sec-trips"><h2>${t("myTrips")}</h2>${trips.map(walletCard).join("")}</section>` : ""}
+  <p class="center"><button class="link" id="trip-new">${t("fullForm")}</button></p>`;
+}
+
+function openWizard(to: string) {
+  const last = planned().at(-1);
+  const from = last?.kind === "simple" ? last.simple.from : "TLV";
+  const start = isoAdd(todayIso(), 30);
+  wiz = { step: to ? 2 : 1, from, to, oneWay: false, depart: "", ret: "", flex: false, pax: last?.kind === "simple" ? last.simple.pax : 1, direct: true, month: start.slice(0, 7), err: "" };
+  state.screen = "wizard";
+  state.startErr = "";
+  render();
+  window.scrollTo({ top: 0 });
+}
+
+function calendar(w: Wiz): string {
+  const [y, m] = w.month.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1, 1));
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = first.getUTCDay(); // Sunday first, as on Israeli calendars
+  const today = todayIso();
+  const title = first.toLocaleDateString(getLang() === "he" ? "he-IL" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  const wd = getLang() === "he" ? ["א", "ב", "ג", "ד", "ה", "ו", "ש"] : ["S", "M", "T", "W", "T", "F", "S"];
+  const cells: string[] = [];
+  for (let i = 0; i < lead; i++) cells.push("<span></span>");
+  for (let d = 1; d <= days; d++) {
+    const iso = `${w.month}-${String(d).padStart(2, "0")}`;
+    const sel = iso === w.depart || iso === w.ret;
+    const mid = w.depart && w.ret && iso > w.depart && iso < w.ret;
+    const past = iso <= today;
+    cells.push(`<button class="day ${sel ? "sel" : ""} ${mid ? "mid" : ""}" data-day="${iso}" ${past ? "disabled" : ""} aria-pressed="${sel}">${d}</button>`);
+  }
+  const nights = w.depart && w.ret ? Math.round((Date.parse(w.ret) - Date.parse(w.depart)) / 86_400_000) : 0;
+  return `<div class="cal">
+    <div class="cal-head"><button class="cal-nav" data-month="-1" aria-label="${t("calPrev")}">${icon(getLang() === "he" ? "right" : "left", 20)}</button><b>${esc(title)}</b>${nights ? `<span class="muted">${nights} ${t("nights")}</span>` : ""}<button class="cal-nav" data-month="1" aria-label="${t("calNext")}">${icon(getLang() === "he" ? "left" : "right", 20)}</button></div>
+    <div class="cal-grid wd">${wd.map((x) => `<span>${x}</span>`).join("")}</div>
+    <div class="cal-grid">${cells.join("")}</div>
+  </div>`;
+}
+
+const niceDate = (iso: string) => (iso ? new Date(iso + "T12:00:00Z").toLocaleDateString(getLang() === "he" ? "he-IL" : "en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }) : "—");
+
+function wizardView(): string {
+  const w = wiz!;
+  const bar = [1, 2, 3].map((n) => `<span class="${n <= w.step ? "on" : ""}"></span>`).join("");
+  const route = w.to ? `<p class="wiz-route">${esc(cityOf(w.from) || w.from)} ${getLang() === "he" ? "←" : "→"} ${esc(cityOf(w.to))}</p>` : "";
+  let body = "", next = "";
+  if (w.step === 1) {
+    body = `<h1 class="wiz-title">${t("wizWhere")}</h1>
+      <div class="form">
+        <div class="wide">${placeInput("wiz-from", t("fFrom"), w.from)}</div>
+        <div class="wide">${placeInput("wiz-to", t("fTo"), w.to)}</div>
+      </div>`;
+    next = t("wizNextWhen");
+  } else if (w.step === 2) {
+    body = `${route}<h1 class="wiz-title">${t("wizWhen")}</h1>
+      <div class="seg big"><button data-oneway="0" class="${w.oneWay ? "" : "on"}">${t("roundTrip")}</button><button data-oneway="1" class="${w.oneWay ? "on" : ""}">${t("oneWayOnly")}</button></div>
+      <div class="wiz-dates"><div class="${!w.depart || w.ret || w.oneWay ? "focus" : ""}"><span>${t("wizDepart")}</span><b>${niceDate(w.depart)}</b></div>${w.oneWay ? "" : `<div class="${w.depart && !w.ret ? "focus" : ""}"><span>${t("wizReturn")}</span><b>${niceDate(w.ret)}</b></div>`}</div>
+      ${calendar(w)}
+      <label class="toggle-row"><input type="checkbox" id="wiz-flex" ${w.flex ? "checked" : ""}><span class="switch" aria-hidden="true"></span><span><b>${t("wizFlex")}</b><small>${t("wizFlexHint")}</small></span></label>`;
+    next = t("wizNextWho");
+  } else {
+    body = `${route}<h1 class="wiz-title">${t("wizWho")}</h1>
+      <div class="stepper"><span>${t("wizTravellers")}</span><button id="pax-minus" aria-label="−" ${w.pax <= 1 ? "disabled" : ""}>${icon("minus", 22)}</button><b id="pax-n">${w.pax}</b><button id="pax-plus" aria-label="+" ${w.pax >= 9 ? "disabled" : ""}>${icon("plus", 22)}</button></div>
+      <label class="toggle-row"><input type="checkbox" id="wiz-direct" ${w.direct ? "checked" : ""}><span class="switch" aria-hidden="true"></span><span><b>${t("directOnly")}</b><small>${t("wizDirectHint")}</small></span></label>`;
+    next = t("wizFind");
+  }
+  return `<section class="wizard" id="sec-wizard">
+    <div class="wiz-top"><button class="round-btn" id="wiz-back" aria-label="${t("back")}">${icon(getLang() === "he" ? "right" : "left", 22)}</button><div class="wiz-bar">${bar}</div><span class="wiz-step">${w.step}/3</span></div>
+    ${body}
+    ${w.err ? `<p class="error">${esc(w.err)}</p>` : ""}
+    <div class="wiz-foot"><button class="primary big" id="wiz-next">${next} ${icon(getLang() === "he" ? "arrowLeft" : "arrowRight", 20)}</button></div>
+  </section>`;
+}
+
+function wizardNext() {
+  const w = wiz!;
+  w.err = "";
+  if (w.step === 1) {
+    w.from = readPlace("wiz-from") || w.from;
+    w.to = readPlace("wiz-to") || "";
+    if (!codeList(w.to).length || !codeList(w.from).length) w.err = t("errPlaces");
+    else if (codeList(w.from).some((c) => codeList(w.to).includes(c))) w.err = t("errSamePlace");
+    else w.step = 2;
+  } else if (w.step === 2) {
+    if (!w.depart || (!w.oneWay && !w.ret)) w.err = t(w.depart ? "wizPickReturn" : "wizPickDepart");
+    else w.step = 3;
+  } else return finishWizard();
+  render();
+  window.scrollTo({ top: 0 });
+}
+
+function finishWizard() {
+  const w = wiz!;
+  const cur = trip();
+  const reuse = cur.kind === "simple" && !codeList(cur.simple.to).length && !cur.history.length;
+  const tr = reuse ? cur : newTrip("simple");
+  const tomorrow = isoAdd(todayIso(), 1);
+  const flex = (iso: string, d: number) => (w.flex ? isoAdd(iso, d) : iso);
+  const departFrom = flex(w.depart, -3) < tomorrow ? tomorrow : flex(w.depart, -3);
+  const ret = w.oneWay ? isoAdd(w.depart, 7) : w.ret;
+  tr.kind = "simple";
+  tr.simple = { from: w.from, to: w.to, departFrom, departTo: flex(w.depart, 3), oneWay: w.oneWay, returnFrom: flex(ret, -3) < departFrom ? departFrom : flex(ret, -3), returnTo: flex(ret, 3), pax: w.pax };
+  tr.rules = { ...tr.rules, directOnly: w.direct, maxStops: w.direct ? 0 : Math.max(1, tr.rules.maxStops) };
+  tr.simpleSaved = null;
+  tr.history = [];
+  tr.lowest = null;
+  if (!reuse) state.trips.push(tr);
+  state.activeId = tr.id;
+  wiz = null;
+  state.screen = "trip";
+  state.tab = "flights";
+  state.settingsOpen = false;
+  persist();
+  render();
+  window.scrollTo({ top: 0 });
+  if (canSearch()) void runSearch();
+}
+
+function bindStart() {
+  const on = (id: string, fn: () => void) => {
+    const el = document.getElementById(id);
+    if (el) el.onclick = fn;
+  };
+  const inp = document.getElementById("start-to") as HTMLInputElement | null;
+  if (inp) {
+    const go = () => {
+      const codes = parsePlaces(inp.value);
+      if (codes.length) openWizard(codes.join(","));
+      else if (inp.value.trim()) {
+        state.startErr = t("startPick");
+        render();
+      }
+    };
+    inp.onchange = go;
+    inp.onkeydown = (e) => e.key === "Enter" && go();
+  }
+  document.querySelectorAll<HTMLButtonElement>("[data-dest]").forEach((b) => (b.onclick = () => openWizard(b.dataset.dest!)));
+  on("start-ai", () => {
+    state.askOpen = !state.askOpen;
+    render();
+    if (state.askOpen) document.getElementById("ask-text")?.focus();
+  });
+  on("start-group", () => {
+    const tr = newTrip("group");
+    state.trips.push(tr);
+    state.activeId = tr.id;
+    state.settingsOpen = true;
+    state.screen = "trip";
+    state.tab = "setup";
+    persist();
+    render();
+    window.scrollTo({ top: 0 });
+  });
+  if (!wiz) return;
+  const w = wiz;
+  on("wiz-back", () => {
+    if (w.step === 1) {
+      wiz = null;
+      state.screen = "home";
+    } else w.step = (w.step - 1) as Wiz["step"];
+    render();
+  });
+  on("wiz-next", wizardNext);
+  document.querySelectorAll<HTMLButtonElement>("[data-oneway]").forEach((b) => (b.onclick = () => {
+    w.oneWay = b.dataset.oneway === "1";
+    if (w.oneWay) w.ret = "";
+    render();
+  }));
+  document.querySelectorAll<HTMLButtonElement>("[data-month]").forEach((b) => (b.onclick = () => {
+    const [y, m] = w.month.split("-").map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + Number(b.dataset.month), 1));
+    const next = d.toISOString().slice(0, 7);
+    if (next >= todayIso().slice(0, 7)) w.month = next;
+    render();
+  }));
+  document.querySelectorAll<HTMLButtonElement>("[data-day]").forEach((b) => (b.onclick = () => {
+    const d = b.dataset.day!;
+    if (w.oneWay || !w.depart || w.ret || d < w.depart) {
+      w.depart = d;
+      w.ret = "";
+    } else w.ret = d;
+    w.err = "";
+    render();
+  }));
+  const flex = document.getElementById("wiz-flex") as HTMLInputElement | null;
+  if (flex) flex.onchange = () => { w.flex = flex.checked; };
+  const direct = document.getElementById("wiz-direct") as HTMLInputElement | null;
+  if (direct) direct.onchange = () => { w.direct = direct.checked; };
+  on("pax-minus", () => { w.pax = Math.max(1, w.pax - 1); render(); });
+  on("pax-plus", () => { w.pax = Math.min(9, w.pax + 1); render(); });
+}
+
+// ---------------------------------------------------------------- trip header and empty states
+function tripHeader(): string {
+  const tr = trip();
+  const title = tr.name || (tr.kind === "simple" ? cityOf(tr.simple.to) : cityOf(tr.multi.dest)) || t("newTrip");
+  const best = currentBest();
+  const ch = lastChange(tr.history.map((p) => p.best));
+  const big = state.tab === "flights";
+  const label = tr.kind === "simple" ? (tr.simple.oneWay ? t("bestOneWay") : t("bestRound")) : t("bestNow");
+  return `<header class="trip-head ${big ? "" : "slim"}">
+    <div class="th-row">
+      <button class="round-btn light" data-go="home" aria-label="${t("myTrips")}">${icon(getLang() === "he" ? "right" : "left", 22)}</button>
+      <div class="th-title"><h1>${esc(title)}</h1><p>${esc(subtitle())}</p></div>
+      ${state.tab === "setup" ? "" : `<button class="pill-btn" data-go="setup">${icon("pencil", 16)}<span>${t("editTrip")}</span></button>`}
+    </div>
+    ${big && best != null ? `<div class="th-price"><div><span>${label}</span><b>${usd(best)}</b></div>${ch ? `<span class="th-change ${ch < 0 ? "down" : "up"}">${icon(ch < 0 ? "down" : "up", 15)} ${usd(Math.abs(ch))}</span>` : ""}</div>` : ""}
+    ${!big && best != null ? `<div class="th-mini"><span>${label}</span><b>${usd(best)}</b></div>` : ""}
+  </header>`;
+}
+
+function emptyState(kind: "hotels" | "alerts"): string {
+  const ic = kind === "hotels" ? icon("bed", 56) : icon("bell", 52);
+  return `<section class="empty" id="sec-empty">
+    <div class="empty-art"><div class="empty-disc">${ic}</div><span class="empty-badge">${icon("plane", 22)}</span></div>
+    <h2>${t(kind === "hotels" ? "emptyHotelsTitle" : "emptyPriceTitle")}</h2>
+    <p>${t(kind === "hotels" ? "emptyHotelsText" : "emptyPriceText")}</p>
+    <button class="primary big" data-go="flights">${t("emptyCta")} ${icon(getLang() === "he" ? "arrowLeft" : "arrowRight", 20)}</button>
+  </section>`;
+}
+
+function settingsBlock(): string {
+  return `<div class="acct-settings">
+    <h3 class="sub-h">${t("acctSettings")}</h3>
+    <label class="set-row"><span>${t("currency")}</span><select id="cur" aria-label="${t("currency")}">${CURRENCIES.map((c) => `<option ${c === getCurrency() ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+    <div class="set-row"><span>${t("acctLanguage")}</span><button class="ghost" id="lang">${getLang() === "he" ? "English" : "עברית"}</button></div>
+    <div class="set-row"><span>${t("tourStart")}</span><button class="ghost" id="tour-start-acct">${t("tourGo")}</button></div>
+  </div>`;
+}
+
 // ---------------------------------------------------------------- render
 function render() {
   const app = document.getElementById("app")!;
-  const home = state.screen === "home";
-  if (state.screen === "trip" && state.tab === "setup") state.settingsOpen = true;
+  const scr = state.screen;
+  const home = scr === "home";
+  const inTrip = scr === "trip";
+  if (scr === "wizard" && !wiz) state.screen = "home";
+  if (inTrip && state.tab === "setup") state.settingsOpen = true;
+  const main = adminScreen() ? adminView()
+    : state.screen === "wizard" ? wizardView()
+    : home ? startView() + footer()
+    : tripScreen() + (state.tab === "setup" ? footer() : "");
   app.innerHTML = `
-  <header class="hero">
-    ${topBar()}
-    ${adminScreen() || home ? "" : state.tab === "flights" ? boardingPass() : passStrip()}
-  </header>
-
+  ${home || adminScreen() ? `<header class="hero">${topBar()}</header>` : inTrip ? tripHeader() : ""}
   ${state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.version })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : ""}
   ${state.accountOpen ? accountCard() : ""}
   ${state.fb.open ? feedbackCard() : ""}
-  ${adminScreen() ? adminView() : `
-  ${home ? homeView() : tripScreen()}
-  ${footer()}
+  <main class="screen screen-${state.screen}">${main}</main>
   ${placeDatalist()}
-`}
-  ${state.screen === "trip" && state.tab === "flights" ? "" : progressHtml(true)}
-  ${home ? "" : tabBar()}
+  ${inTrip && state.tab === "flights" ? "" : progressHtml(true)}
+  ${inTrip ? tabBar() : ""}
   <div class="tip" id="tip" hidden></div>
   ${state.tour != null ? tourCard(state.tour) : ""}
 `;
   bind();
   bindHelp();
+  bindStart();
   // Every redraw keeps the tour's highlight; the page only scrolls when the step changes.
   if (state.tour != null) {
     highlight(state.tour, tourScrolled !== state.tour);
@@ -575,6 +776,7 @@ function bindHelp() {
     if (el) el.onclick = fn;
   };
   on("tour-start", () => showTourStep(0));
+  on("tour-start-acct", () => showTourStep(0));
   on("tour-next", () => showTourStep((state.tour ?? 0) + 1));
   on("tour-back", () => showTourStep((state.tour ?? 0) - 1));
   on("tour-skip", () => showTourStep(-1));
@@ -639,7 +841,8 @@ function subtitle(): string {
   if (tr.kind === "simple") {
     const s = tr.simple;
     if (!codeList(s.to).length) return t("setupHint");
-    const dates = `${shortDate(s.departFrom)}–${shortDate(s.departTo)}` + (s.oneWay ? ` · ${t("oneWay")}` : ` · ${t("back")} ${shortDate(s.returnFrom)}–${shortDate(s.returnTo)}`);
+    const span = (a: string, b: string) => (a === b ? shortDate(a) : `${shortDate(a)}–${shortDate(b)}`);
+    const dates = s.oneWay ? `${span(s.departFrom, s.departTo)} · ${t("oneWay")}` : s.departFrom === s.departTo && s.returnFrom === s.returnTo ? `${shortDate(s.departFrom)}–${shortDate(s.returnFrom)}` : `${span(s.departFrom, s.departTo)} · ${t("back")} ${span(s.returnFrom, s.returnTo)}`;
     return `${dates} · ${travellers(s.pax)}`;
   }
   const m = M();
@@ -824,10 +1027,6 @@ function optionsCard(choices: Choice[]): string {
       ${leg(c.combo.out, t("outbound"))}${c.combo.back ? leg(c.combo.back, t("inbound")) : ""}</div>`).join("")}</div></section>`;
 }
 
-function changeHint(): string {
-  const ch = lastChange(trip().history.map((p) => p.best));
-  return ch ? ` · <span class="hchg ${ch < 0 ? "down" : "up"}">${ch < 0 ? "▼" : "▲"} ${usd(Math.abs(ch))} ${t("sinceLast")}</span>` : "";
-}
 
 const comboDates = (c: Combo) => `${shortDate(c.out.depDate)}${c.back ? " – " + shortDate(c.back.depDate) : ""}`;
 
@@ -1175,6 +1374,7 @@ function accountCard(): string {
         <button class="link" id="au-mode">${up ? t("haveAccount") : t("noAccount")}</button>
         ${up ? "" : `<button class="link" id="au-forgot">${t("forgot")}</button>`}
       </div>
+      ${settingsBlock()}
     </section>`;
   }
   const status = isAdmin() ? t("acctAdmin") : p.status === "active" ? t("acctActive") : p.status === "blocked" ? t("acctBlocked") : t("acctPending");
@@ -1190,6 +1390,7 @@ function accountCard(): string {
       ${isAdmin() ? `<button class="primary slim" id="go-admin">${t("adminOpen")}</button>` : ""}
       <button class="link" id="au-out">${t("signOut")}</button>
     </div>
+    ${settingsBlock()}
   </section>`;
 }
 
@@ -1505,12 +1706,6 @@ function rateLine(): string {
   return `<p class="muted small rate">${t("rateNote", { date: r.date.split("-").reverse().join("."), rate: sym + r[c].toFixed(c === "EUR" ? 3 : 2) })}</p>`;
 }
 
-function countdown(): string {
-  const tr = trip();
-  const firstFlight = [...M().groups.map((g) => g.viaDate).filter(Boolean), M().meetFrom].sort()[0];
-  const n = daysUntil(tr.kind === "simple" ? tr.simple.departFrom : firstFlight);
-  return n > 0 && (tr.kind === "group" || codeList(tr.simple.to).length) ? `<span class="count">${t("daysLeft", { n })}</span>` : "";
-}
 
 function bestPlan(): Plan | null {
   return trip().multiSaved?.plans.find((p) => p.complete) ?? null;
@@ -1661,7 +1856,8 @@ function bind() {
     render();
     void loadRates();
   };
-  document.getElementById("lang")!.onclick = () => {
+  const langBtn = document.getElementById("lang");
+  if (langBtn) langBtn.onclick = () => {
     const l: Lang = getLang() === "he" ? "en" : "he";
     setLang(l);
     store.set("lang", l);
@@ -2257,3 +2453,9 @@ if (isNative()) {
 render();
 // First visit to the web app: start the guided tour once (it can be replayed from the bottom of any screen).
 if (!isNative() && !workbench() && !store.get<boolean>("tourSeen", false)) showTourStep(0);
+// Workbench test hooks (scripts/workbench.mjs only): how many trips there are and which one is open.
+if (workbench()) (window as unknown as { __tf: unknown }).__tf = {
+  trips: () => state.trips.map((x) => ({ id: x.id, name: x.name, to: x.simple.to })),
+  active: () => state.activeId,
+  open: () => { state.screen = "trip"; state.tab = "flights"; render(); },
+};

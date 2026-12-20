@@ -10,63 +10,44 @@ adb logcat -c
 adb install -r "$APK" || fail "install"
 adb shell am start -W -n "$PKG/.MainActivity" || fail "launch"
 
-# A new user starts on the new trip's setup screen.
-wait_for_text "Trip setup" ui-en.xml || fail "English UI did not render"
+# A new user starts on the start screen: "where to?" with popular places.
+wait_for_text "where to?" ui-en.xml || fail "English UI did not render"
 adb exec-out screencap -p > "$OUT/screen-en.png"
 adb shell pidof "$PKG" >/dev/null || fail "app process died"
-grep -q "Trip setup" "$OUT/ui-en.xml" || fail "trip setup missing"
 
-# Switch to Hebrew with the language button and check the UI follows.
-tap_text "עב" ui-en.xml
-wait_for_text "הגדרות הטיול" ui-he.xml || fail "Hebrew UI did not render"
+# Switch to Hebrew in the account menu and check the UI follows.
+tap_text "Account" ui-en.xml || fail "account button not found"
+wait_for_text "Settings" ui-acct.xml || fail "account menu did not open"
+tap_text "עברית" ui-acct.xml || fail "language button not found"
+wait_for_text "לאן טסים" ui-he.xml || fail "Hebrew UI did not render"
 adb exec-out screencap -p > "$OUT/screen-he.png"
 
 # Relaunch: the language choice must persist.
 adb shell am force-stop "$PKG"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-wait_for_text "הגדרות הטיול" ui-he-relaunch.xml || fail "language choice not kept after restart"
+wait_for_text "לאן טסים" ui-he-relaunch.xml || fail "language choice not kept after restart"
 
-# Back to English, set up a simple trip like a new user (Tel Aviv -> Warsaw), and run a real search.
-tap_text "EN" ui-he-relaunch.xml
-wait_for_text "Trip setup" ui-en2.xml || fail "English UI after switching back"
-find_to() { python3 - "$OUT/$1" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-# The destination box is the first text field after the "To" label.
-seen_to = False
-for n in ET.parse(sys.argv[1]).getroot().iter("node"):
-    if (n.get("text") or "").strip() == "To":
-        seen_to = True
-    elif seen_to and n.get("class") == "android.widget.EditText":
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-        h = max(int(re.findall(r"\d+", m.get("bounds"))[3]) for m in ET.parse(sys.argv[1]).getroot().iter("node"))
-        if y2 > y1 and y1 > 40 and y2 < h - max(20, h // 7):  # on screen and clear of the bottom tab bar
-            print((x1 + x2) // 2, (y1 + y2) // 2)
-        break
-PY
-}
-pos=""
-for i in $(seq 1 15); do
-  dump ui-to.xml
-  pos=$(find_to ui-to.xml)
-  [ -n "$pos" ] && break
-  adb shell input swipe 160 450 160 250 1200   # slow scroll down to the form
-  sleep 1
-done
-[ -n "$pos" ] || fail "destination field not found"
-adb shell input tap $pos
+# Back to English, then plan a simple trip like a new user: London, two dates on the calendar,
+# travellers, and the search runs by itself.
+tap_text "חשבון" ui-he-relaunch.xml || fail "account button not found (Hebrew)"
+wait_for_text "הגדרות" ui-acct-he.xml || fail "account menu did not open (Hebrew)"
+tap_text "English" ui-acct-he.xml || fail "English button not found"
+wait_for_text "where to?" ui-en2.xml || fail "English UI after switching back"
+tap_text "London" ui-en2.xml || fail "London not among the popular places"
+wait_for_text "When are you flying?" ui-when.xml || fail "wizard did not open"
+tap_text "12" ui-when.xml || fail "day 12 not on the calendar"
 sleep 1
-adb shell input text "Warsaw"
+dump ui-when2.xml
+tap_text "18" ui-when2.xml || fail "day 18 not on the calendar"
 sleep 1
-adb shell input keyevent 4     # Back: hide the keyboard and suggestions
-sleep 1
-tap_visible "Save" || fail "Save button not reachable"
-wait_for_text "Tel Aviv → Warsaw" ui-saved.xml || { grep -o 'text="[^"]*"' "$OUT/ui-saved.xml" | head -40; fail "trip was not saved"; }
+dump ui-when3.xml
+tap_text "Next: who's flying?" ui-when3.xml || fail "next button (dates)"
+wait_for_text "Find my flights" ui-who.xml || fail "travellers step did not open"
+adb exec-out screencap -p > "$OUT/screen-wizard.png"
+tap_text "Find my flights" ui-who.xml || fail "find button"
+wait_for_text "London" ui-saved.xml || { grep -o 'text="[^"]*"' "$OUT/ui-saved.xml" | head -40; fail "trip was not created"; }
 adb exec-out screencap -p > "$OUT/screen-trip.png"
-if ! tap_visible "Search prices now"; then
-  echo "Screen texts:"; grep -o 'text="[^"]*"' "$OUT/ui-find.xml" | head -60
-  adb logcat -d | grep -E "Capacitor|chromium|AndroidRuntime" | tail -40
-  fail "search button not reachable"
-fi
+# The search starts by itself after the wizard.
 start=$(date +%s)
 found=""
 while [ $(( $(date +%s) - start )) -lt 420 ]; do
@@ -93,9 +74,9 @@ adb exec-out screencap -p > "$OUT/screen-results.png"
 
 # The reference trip (two groups, child of 17, meeting city, UNTOLD) from the sample file, searched for real.
 for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 160 150 160 600 150; done
-# The "Trip" tab in the bottom bar opens the trip setup screen.
+# "Edit" at the top of the trip opens the full trip form.
 dump ui-tabs.xml
-tap_text "Edit trip" ui-tabs.xml || fail "Edit trip tab not found"
+tap_text "Edit" ui-tabs.xml || fail "Edit button not found"
 sleep 2
 sleep 1
 tap_visible "Sample trip" || fail "Sample trip button not reachable"
@@ -131,9 +112,9 @@ adb exec-out screencap -p > "$OUT/screen-group.png"
 
 # Background check: the runner must check the trips and post a notification, even with no change.
 adb shell pm grant com.adibend.tripflights android.permission.POST_NOTIFICATIONS 2>/dev/null || true
-# The tracking card is on the Alerts screen.
+# The tracking card is on the Price screen.
 dump ui-tabs3.xml
-tap_text "Alerts" ui-tabs3.xml || fail "Alerts tab not found"
+tap_text "Price" ui-tabs3.xml || fail "Price tab not found"
 sleep 2
 tap_visible "Run a background check now" || fail "background check button not reachable"
 bgfound=""

@@ -35,7 +35,7 @@ field() { # $1 = field of the friend's profile, read on the server
 adb uninstall "$PKG" >/dev/null 2>&1
 adb install "$APK" || fail "install admin test APK"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null || fail "launch"
-wait_for_text "Trip setup" adm-start.xml || fail "app did not start"
+wait_for_text "where to?" adm-start.xml || fail "app did not start"
 
 # --- sign up as the admin
 tap_text "Account" adm-start.xml || fail "account button not found"
