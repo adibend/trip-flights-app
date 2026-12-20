@@ -62,9 +62,9 @@ export const TOUR: TourStep[] = [
     en: ["Currency and language", "Switch between USD, EUR and ILS, and between Hebrew and English."],
   },
   {
-    screen: "home", target: "#feedback",
-    he: ["משוב", "משהו לא ברור, לא עובד או חסר? כאן שולחים משוב, והוא מגיע ישר אליי. אפשר לחזור לסיור הזה מתי שרוצים."],
-    en: ["Feedback", "Something unclear, broken or missing? Send feedback here and it comes straight to me. You can replay this tour any time."],
+    screen: "home", target: "#feedback-top, #feedback",
+    he: ["משוב", "משהו לא ברור, לא עובד או חסר? בכפתור הזה (למעלה בכל מסך) שולחים משוב, והוא מגיע ישר אליי. אפשר לחזור לסיור הזה מתי שרוצים."],
+    en: ["Feedback", "Something unclear, broken or missing? Send feedback with this button (at the top of every screen) and it comes straight to me. You can replay this tour any time."],
   },
 ];
 

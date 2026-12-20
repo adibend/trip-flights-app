@@ -407,3 +407,5 @@ details.more[open] > summary { margin-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) { .tour-hi { animation: none; } }
 .fb-card textarea { width: 100%; box-sizing: border-box; }
 .row-btns { display: flex; gap: 8px; margin-top: 8px; }
+.fb-top { width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; border-radius: 50%; }
+.fb-top svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }

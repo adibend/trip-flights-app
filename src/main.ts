@@ -450,6 +450,7 @@ function topBar(): string {
         ${state.trips.map((x) => `<option value="${x.id}" ${x.id === tr.id ? "selected" : ""}>${esc(x.name || defaultName(x))}</option>`).join("")}
       </select>`}
       <select id="cur" aria-label="${t("currency")}">${CURRENCIES.map((c) => `<option ${c === getCurrency() ? "selected" : ""}>${c}</option>`).join("")}</select><button class="ghost lang" id="lang">${getLang() === "he" ? "EN" : "עב"}</button>
+      <button class="ghost fb-top" id="feedback-top" aria-label="${t("fbOpen")}" title="${t("fbOpen")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></button>
       <button class="avatar ${state.profile ? "in" : ""}" id="acct" aria-label="${t("account")}">${state.profile ? esc((state.profile.name || state.profile.email).slice(0, 1).toUpperCase()) : `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>`}</button>
     </div>`;
 }
@@ -577,11 +578,14 @@ function bindHelp() {
   on("tour-next", () => showTourStep((state.tour ?? 0) + 1));
   on("tour-back", () => showTourStep((state.tour ?? 0) - 1));
   on("tour-skip", () => showTourStep(-1));
-  on("feedback", () => {
+  const openFeedback = () => {
     state.fb = { open: true, text: state.fb.text, busy: false, note: "", error: "" };
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
-  });
+    document.getElementById("fb-text")?.focus();
+  };
+  on("feedback", openFeedback);
+  on("feedback-top", openFeedback);
   on("fb-cancel", () => {
     state.fb.open = false;
     render();

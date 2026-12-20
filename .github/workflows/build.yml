@@ -334,6 +334,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ADMIN_IPS: ${{ secrets.ADMIN_IPS }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::Download server not updated: add the Cloudflare secrets"; exit 0
@@ -344,4 +345,6 @@ jobs:
           cd src-repo
           npm ci
           bash .github/deploy-worker.sh ../release-files
+          # The web app of this release, so later deploys keep serving this same version.
+          gh release upload latest ../release-files/trip-flights-web.zip --clobber --repo "$GITHUB_REPOSITORY"
           curl -sf "https://trip-flights-ai.$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r .result.subdomain).workers.dev/version.json" | grep -q "\"build\": ${GITHUB_RUN_NUMBER}" || { echo "::error::version.json not served"; exit 1; }

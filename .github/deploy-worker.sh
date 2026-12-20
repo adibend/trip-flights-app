@@ -29,9 +29,21 @@ for f in trip-flights.apk version.json index.html; do
 done
 npm run build:admin >/dev/null
 cp -r dist-admin dl/admin
-# The web app (phone browsers, iPhone, computers): same app, searching through this server's /relay.
-VITE_AI_URL="$url" npx vite build --outDir dist-web >/dev/null
-cp -r dist-web dl/app
+# The web app (phone browsers, iPhone, computers): always the same version as the Android app.
+# A release builds it (with the release's version) and keeps it as trip-flights-web.zip next to the
+# APK; every other deploy re-publishes that released copy, so code on main never reaches users early.
+mkdir -p dl/app
+if [ -n "${1:-}" ]; then
+  VITE_AI_URL="$url" npx vite build --outDir dist-web >/dev/null
+  (cd dist-web && zip -qr "$1/trip-flights-web.zip" .)
+  cp -r dist-web/. dl/app/
+elif curl -sfL -o /tmp/trip-flights-web.zip "https://github.com/${GITHUB_REPOSITORY:-adibend/trip-flights-app}/releases/download/latest/trip-flights-web.zip"; then
+  unzip -qo /tmp/trip-flights-web.zip -d dl/app
+else
+  echo "::warning::No released web app yet: publishing this build until the next release"
+  VITE_AI_URL="$url" npx vite build --outDir dist-web >/dev/null
+  cp -r dist-web/. dl/app/
+fi
 
 npx --yes wrangler@4 deploy | tee deploy.log
 curl -s -X POST "${auth[@]}" -H "content-type: application/json" "$api/scripts/trip-flights-ai/subdomain" -d '{"enabled":true}' >/dev/null || true

@@ -4,14 +4,17 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
-## v3.0.0 (in progress: web app for iPhone, Android browsers and computers)
+## v2.2.0
+The app now also runs in any browser (iPhone, Android, computer), always the same version as the Android app.
 - The app also runs in a browser at /app on the server. Searches go through the server's new search relay, which only serves signed-in, approved users, only reaches Google Flights, Wizz Air and Ryanair, and allows 40 requests a minute per person.
 - Phase 0 test: every 2 hours a scheduled job runs 9 real searches through the relay and records the results on the probe-results branch, against the gate (Google and Ryanair 90%, Wizz 80% over 3 days).
 - Guided tour (11 steps) that opens each screen and highlights its control; starts on the first web visit and can be replayed from the bottom of every screen.
-- "Send feedback" on every screen: emailed to the admin and kept in the activity log (new "Feedback" filter).
+- "Send feedback" at the top of every screen (and at the bottom): emailed to the admin and kept in the activity log (new "Feedback" filter).
 - An email to the admin when a new user is waiting for approval (Resend free plan, to the admin only).
 - New trips say their dates are only an example (a month ahead).
-- New tests: relay rules on the server, the relay client, and a deploy check that /app and the relay answer.
+- The web app is published only with a release, together with the APK, so both are always the same version.
+- New tests: relay rules on the server, the relay client, the tour and feedback on the workbench, the approval and feedback emails, and a deploy check that /app and the relay answer.
+
 ## v2.1.2
 Ready for 10–20 people at once.
 - Shared AI: when the main model is busy, a second model answers; each request uses fewer tokens; if both are busy, the message says how many seconds to wait.
