@@ -1,5 +1,8 @@
 import { DESKTOP_UA, type Http } from "./http";
 
+/** The flight sites the server's /relay reaches (worker/ai.js RELAY_HOSTS). */
+const RELAY_SITES = new Set(["www.google.com", "www.wizzair.com", "be.wizzair.com", "www.ryanair.com"]);
+
 /**
  * The web app's way to the flight sites: each request goes through the AI server's /relay, which
  * passes it on (browsers may not read those sites directly). Cookies the sites set are kept here,
@@ -41,6 +44,8 @@ export function relayHttp(base: string, auth: () => Promise<Record<string, strin
       return { status: r.status, json: parse(r.text) };
     },
     async getJson(url) {
+      // Open APIs that allow browsers (currency rates, the app's own release info) are read directly.
+      if (!RELAY_SITES.has(new URL(url).hostname)) return (await fetchFn(url)).json();
       return parse((await send(url, "GET", { Accept: "application/json" })).text);
     },
     async cookie(_url, name) {

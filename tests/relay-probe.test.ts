@@ -53,6 +53,27 @@ async function probe(site: string, route: string, run: (http: Http) => Promise<u
 }
 
 describe.skipIf(!URL_ || !KEY)("search relay probe", () => {
+  // Not part of the gate: what Google's page looks like through the relay, for each URL form.
+  it("Google page diagnostics", async () => {
+    const { encodeTfs } = await import("../src/tfs");
+    const tfs = encodeURIComponent(encodeTfs([{ date: day(45), from: "TLV", to: "OTP" }], 2));
+    const forms: Record<string, string> = {
+      plain: `https://www.google.com/travel/flights?tfs=${tfs}&hl=en-US&curr=USD`,
+      search: `https://www.google.com/travel/flights/search?tfs=${tfs}&hl=en-US&curr=USD`,
+      gl: `https://www.google.com/travel/flights/search?tfs=${tfs}&hl=en&gl=us&curr=USD`,
+    };
+    for (const [form, url] of Object.entries(forms)) {
+      const { http } = watched();
+      const r = await http.getText(url, { "Accept-Language": "en-US,en;q=0.9" });
+      const keys = [...r.text.matchAll(/key: '(ds:\d+)'/g)].map((m) => m[1]).join(",");
+      const title = r.text.match(/<title>([^<]*)/)?.[1] ?? "-";
+      const row = { time: new Date().toISOString(), site: "google-diag", route: form, ok: r.text.includes('class="ds:1"'), offers: 0, statuses: [r.status], ms: 0,
+        error: `len=${r.text.length} title=${title} consent=${/consent\.google/.test(r.text)} keys=${keys}` };
+      console.log(JSON.stringify(row));
+      appendFileSync(OUT, JSON.stringify(row) + "\n");
+    }
+  }, 60_000);
+
   it("Google Flights", async () => {
     for (const [f, t, n] of [["TLV", "OTP", 45], ["TLV", "WAW", 60], ["LTN", "CLJ", 75]] as const)
       await probe("google", `${f}-${t}`, (h) => searchGoogle(h, f, t, day(n), 2, "en"), true);

@@ -27,3 +27,16 @@ describe("relayHttp", () => {
     expect(r.status).toBe(429);
   });
 });
+
+describe("relayHttp open APIs", () => {
+  it("reads currency rates directly, not through the relay", async () => {
+    const urls: string[] = [];
+    const fake = (async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify({ rates: { USD: 1.1 } }));
+    }) as unknown as typeof fetch;
+    const j = await relayHttp("https://srv", async () => ({}), fake).getJson("https://api.frankfurter.app/latest?from=EUR&to=USD");
+    expect(j.rates.USD).toBe(1.1);
+    expect(urls).toEqual(["https://api.frankfurter.app/latest?from=EUR&to=USD"]);
+  });
+});
