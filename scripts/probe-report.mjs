@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 const GATE = { google: 90, ryanair: 90, wizz: 80 };
 // The first run (09:32 UTC) hit a bug in the probe's currency lookup, not a block: count from the fix.
-const START = "2026-12-20T09:40:00Z";
+const START = "2026-12-20T09:35:00Z";
 const rows = readFileSync(process.argv[2] ?? "probe.jsonl", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.time >= START);
 const first = rows[0]?.time, last = rows.at(-1)?.time;
 const hours = first ? (Date.parse(last) - Date.parse(first)) / 3_600_000 : 0;
