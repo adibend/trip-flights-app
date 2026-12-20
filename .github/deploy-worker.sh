@@ -35,7 +35,8 @@ cp -r dist-admin dl/admin
 mkdir -p dl/app
 if [ -n "${1:-}" ]; then
   VITE_AI_URL="$url" npx vite build --outDir dist-web >/dev/null
-  (cd dist-web && zip -qr "$1/trip-flights-web.zip" .)
+  out="$(cd "$1" && pwd)/trip-flights-web.zip"
+  (cd dist-web && zip -qr "$out" .)
   cp -r dist-web/. dl/app/
 elif curl -sfL -o /tmp/trip-flights-web.zip "https://github.com/${GITHUB_REPOSITORY:-adibend/trip-flights-app}/releases/download/latest/trip-flights-web.zip"; then
   unzip -qo /tmp/trip-flights-web.zip -d dl/app
