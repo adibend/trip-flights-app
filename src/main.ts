@@ -458,7 +458,6 @@ function topBar(): string {
 /** One trip, one screen per tab. */
 function tripScreen(): string {
   const tr = trip();
-  const update = state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.version })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : "";
   const search = `<section class="card" id="sec-search">${canSearch() ? searchPanel() : `<p class="muted">${t("webOnly")}</p>`}</section>`;
   switch (state.tab) {
     case "hotels": {
@@ -475,7 +474,7 @@ function tripScreen(): string {
       // A trip just made by "Plan with AI" opens here, with the AI's notes above the form to check.
       return (state.askNote ? assistantCard() : "") + settingsCard() + `<section class="card"><h2>${t("sources")}</h2>${sourcesLine()}</section>`;
     default:
-      return update + rateLine() + search + (tr.kind === "simple" ? simpleView() : groupView());
+      return rateLine() + search + (tr.kind === "simple" ? simpleView() : groupView());
   }
 }
 
@@ -490,6 +489,7 @@ function render() {
     ${adminScreen() || home ? "" : state.tab === "flights" ? boardingPass() : passStrip()}
   </header>
 
+  ${state.update ? `<div class="update"><span>${t("updateAvail", { n: state.update.version })}</span><button class="book" data-url="${esc(state.update.apkUrl)}">${t("updateNow")}</button></div>` : ""}
   ${state.accountOpen ? accountCard() : ""}
   ${state.fb.open ? feedbackCard() : ""}
   ${adminScreen() ? adminView() : `
@@ -2234,12 +2234,24 @@ async function loadRates() {
 persist();
 if (store.get<boolean>("signedIn", false) || localStorage.getItem("tripflights.workbench") === "1") void startAccount();
 void loadRates();
-void checkForUpdate().then((u) => {
-  state.update = u;
-  if (u) render();
-});
+// New version check: at start and every time the app comes back to the front (Android often keeps
+// the app alive for days, so a start-only check can miss a release).
+let lastUpdateCheck = 0;
+function updateCheck() {
+  if (Date.now() - lastUpdateCheck < 10 * 60_000) return;
+  lastUpdateCheck = Date.now();
+  void checkForUpdate().then((u) => {
+    const changed = (u?.build ?? 0) !== (state.update?.build ?? 0);
+    state.update = u;
+    if (changed) render();
+  });
+}
+updateCheck();
 if (isNative()) {
-  void App.addListener("resume", () => void pullRunner());
+  void App.addListener("resume", () => {
+    updateCheck();
+    void pullRunner();
+  });
   void syncRunner().then(() => pullRunner());
 }
 render();
