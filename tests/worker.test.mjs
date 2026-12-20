@@ -58,10 +58,16 @@ describe("AI server", () => {
     const groq = calls.find((c) => c.url.includes("groq"));
     expect(groq.init.headers.authorization).toBe("Bearer gsk_secret");
     expect(JSON.parse(groq.init.body).model).toBe("openai/gpt-oss-120b");
-    const patch = calls.find((c) => c.init.method === "PATCH");
-    expect(patch.url).toContain("updateMask.fieldPaths=aiToday");
-    expect(patch.url).not.toContain("status");
-    expect(JSON.parse(patch.init.body).fields).toMatchObject({ aiToday: { integerValue: "5" }, aiCalls: { integerValue: "11" }, aiTokens: { integerValue: "900" } });
+    const commit = calls.find((c) => c.url.endsWith(":commit"));
+    const w = JSON.parse(commit.init.body).writes[0];
+    expect(w.update.name).toContain("/users/uid1");
+    expect(w.updateTransforms).toEqual([
+      { fieldPath: "aiToday", increment: { integerValue: "1" } },
+      { fieldPath: "aiCalls", increment: { integerValue: "1" } },
+      { fieldPath: "aiTokens", increment: { integerValue: "900" } },
+    ]);
+    expect(w.updateMask.fieldPaths).toEqual([]); // same day: only the atomic adds, never status or limit
+    expect(JSON.stringify(w)).not.toContain("status");
   });
   it("refuses signed-out, waiting and blocked users", async () => {
     setup({ status: { stringValue: "pending" } });

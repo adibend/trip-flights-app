@@ -12,6 +12,15 @@ export interface Thresholds {
 export const DEFAULT_THRESHOLDS: Thresholds = { legPct: 7, legUsd: 30, altUsd: 50, hotelPct: 10, salePct: 15, newRoute: true };
 export const DEFAULT_TIMES = ["06:47", "13:47", "19:47", "23:47"];
 
+/**
+ * The default check hours with a minute of this install's own (5–55), so phones that share one
+ * internet connection (a family at home) don't all ask the airlines at the same moment.
+ */
+export function spreadTimes(rand = Math.random): string[] {
+  const m = String(5 + Math.floor(rand() * 51)).padStart(2, "0");
+  return DEFAULT_TIMES.map((tm) => `${tm.slice(0, 2)}:${m}`);
+}
+
 /** What one check found, reduced to what alerts compare. */
 export interface Snapshot {
   legs: Record<string, { usd: number; source: string; airline: string }>; // cheapest per leg

@@ -2,7 +2,7 @@
 import { getLang, shortDate, t, usd } from "./i18n";
 import { HOTEL_SITES, bestPrice, hotelSearchLinks, nights, verdict, type Hotel, type Stop } from "./hotels";
 import { DEFAULT_EXTRAS, tripCost, type Extras } from "./costs";
-import { advice, DEFAULT_THRESHOLDS, DEFAULT_TIMES, type Alert, type Snapshot, type Thresholds } from "./alerts";
+import { advice, DEFAULT_THRESHOLDS, spreadTimes, type Alert, type Snapshot, type Thresholds } from "./alerts";
 import { getRates } from "./currency";
 import { placeName } from "./trip";
 import { codeList } from "./simple";
@@ -28,7 +28,7 @@ export interface Tracking {
   thresholds: Thresholds;
   lastRun: number | null;
 }
-export const defaultTracking = (): Tracking => ({ enabled: false, times: [...DEFAULT_TIMES], thresholds: { ...DEFAULT_THRESHOLDS }, lastRun: null });
+export const defaultTracking = (): Tracking => ({ enabled: false, times: spreadTimes(), thresholds: { ...DEFAULT_THRESHOLDS }, lastRun: null });
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const place = (c: string) => placeName(c, getLang());

@@ -70,12 +70,34 @@ export function parseGoogleOffers(html: string, pax: number, bookUrl: string): (
   return out;
 }
 
-export async function searchGoogle(http: Http, from: string, to: string, date: string, pax: number, lang: "he" | "en"): Promise<Offer[]> {
+/** At most this many Google requests at once from one phone; the rest wait their turn. */
+export const GOOGLE_PARALLEL = 3;
+let googleActive = 0;
+const googleQueue: (() => void)[] = [];
+async function googleSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (googleActive >= GOOGLE_PARALLEL) await new Promise<void>((res) => googleQueue.push(res));
+  googleActive++;
+  try {
+    return await fn();
+  } finally {
+    googleActive--;
+    googleQueue.shift()?.();
+  }
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function searchGoogle(http: Http, from: string, to: string, date: string, pax: number, lang: "he" | "en", retryWaitMs = 2500): Promise<Offer[]> {
   const tfs = encodeURIComponent(encodeTfs([{ date, from, to }], pax));
   const url = `https://www.google.com/travel/flights?tfs=${tfs}&hl=${lang === "he" ? "iw" : "en-US"}&curr=USD`;
-  const r = await http.getText(url, {
+  const get = () => googleSlot(() => http.getText(url, {
     "Accept-Language": lang === "he" ? "he,en;q=0.8" : "en-US,en;q=0.9",
-  });
+  }));
+  let r = await get();
+  // "Too many requests": wait a moment (with jitter, so phones don't retry in step) and try once more.
+  if (r.status === 429) {
+    await sleep(retryWaitMs + Math.random() * retryWaitMs);
+    r = await get();
+  }
   if (r.status === 429 || r.status === 403) throw new GoogleBlocked(`HTTP ${r.status}`);
   if (r.status >= 500) throw new Error(`Google HTTP ${r.status}`);
   if (/consent\.google\.|Before you continue/i.test(r.text) && !r.text.includes('class="ds:1"'))

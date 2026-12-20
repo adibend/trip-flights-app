@@ -1319,7 +1319,7 @@ async function runAssistant() {
     persist();
   } catch (e) {
     const k = e instanceof AiError ? e.kind : "http";
-    state.askError = t(("aiErr_" + k) as "aiErr_http", { detail: e instanceof Error ? e.message.slice(0, 120) : String(e) });
+    state.askError = t(("aiErr_" + k) as "aiErr_http", { detail: e instanceof Error ? e.message.slice(0, 120) : String(e), n: e instanceof AiError ? e.detail : "" });
     if (k === "http" || k === "badAnswer") report("ai-plan", e);
   } finally {
     state.askBusy = false;
@@ -1348,7 +1348,7 @@ async function runAi() {
     } else render();
   } catch (e) {
     const k = e instanceof AiError ? e.kind : "http";
-    state.aiError = t(("aiErr_" + k) as "aiErr_http", { detail: e instanceof Error ? e.message.slice(0, 120) : String(e) });
+    state.aiError = t(("aiErr_" + k) as "aiErr_http", { detail: e instanceof Error ? e.message.slice(0, 120) : String(e), n: e instanceof AiError ? e.detail : "" });
     if (k === "http" || k === "badAnswer") report("ai-routes", e);
     state.aiBusy = false;
     render();

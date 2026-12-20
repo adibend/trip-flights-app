@@ -267,7 +267,7 @@ await step("Booking button opens the airline/search site with the route", async 
   await page.waitForTimeout(1000);
   const url = opened.slice(before).find((u) => /google|wizzair|ryanair/.test(u)) || "";
   expect(url, "no booking page opened");
-  expect(/WAW|Warsaw|tfs=/.test(url), `booking link has no route: ${url.slice(0, 90)}`);
+  expect(/WAW|WMI|Warsaw|tfs=/.test(url), `booking link has no route: ${url.slice(0, 90)}`);
   return url.slice(0, 70) + "…";
 });
 await step("Compare links (Kayak, Skyscanner…) carry the route and dates", async () => {

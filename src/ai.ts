@@ -34,7 +34,7 @@ export interface AiRun {
 }
 
 export class AiError extends Error {
-  constructor(public kind: "noKey" | "badKey" | "rateLimit" | "http" | "badAnswer" | "signedOut" | "notApproved" | "blocked" | "dailyLimit" | "notConfigured", detail = "") {
+  constructor(public kind: "noKey" | "badKey" | "rateLimit" | "http" | "badAnswer" | "signedOut" | "notApproved" | "blocked" | "dailyLimit" | "notConfigured", public detail = "") {
     super(`${kind}${detail ? ": " + detail : ""}`);
   }
 }
@@ -134,7 +134,7 @@ async function askProxy(http: Http, cfg: AiConfig, system: string, user: string)
   const err = String(r.json?.error ?? "");
   if (r.status === 401) throw new AiError("signedOut");
   if (r.status === 403) throw new AiError(err === "blocked" ? "blocked" : "notApproved");
-  if (r.status === 429) throw new AiError(err === "daily_limit" ? "dailyLimit" : "rateLimit", String(r.json?.limit ?? ""));
+  if (r.status === 429) throw new AiError(err === "daily_limit" ? "dailyLimit" : "rateLimit", String(err === "daily_limit" ? r.json?.limit ?? "" : r.json?.retryAfter ?? 60));
   if (r.status === 503) throw new AiError("notConfigured");
   if (r.status >= 400 || !r.json) throw new AiError("http", `${r.status} ${err}`);
   const text = r.json?.choices?.[0]?.message?.content;

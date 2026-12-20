@@ -7,6 +7,7 @@ const PROJECT = "trip-flights";
 const ADMIN_EMAIL = "adibend@gmail.com";
 const MODEL = "openai/gpt-oss-120b";
 const GROQ = "https://api.groq.com/openai/v1/chat/completions";
+const FALLBACK_MODEL = "openai/gpt-oss-20b";
 const JWKS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const DEFAULT_LIMIT = 30;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "POST, OPTIONS" };
@@ -94,7 +95,8 @@ export default {
     // The caller's profile, read with their own token.
     const pr = await fetch(fsUrl(uid), { headers: { authorization: `Bearer ${token}` } });
     if (!pr.ok) return json({ error: "no_profile" }, 403);
-    const f = (await pr.json()).fields || {};
+    const doc = await pr.json();
+    const f = doc.fields || {};
     const status = val(f.status);
     if (!admin && status !== "active") return json({ error: status === "blocked" ? "blocked" : "not_approved" }, 403);
     const day = new Date().toISOString().slice(0, 10);
@@ -111,14 +113,29 @@ export default {
     const messages = Array.isArray(body.messages) ? body.messages.slice(0, 4).map((m) => ({ role: m.role === "system" ? "system" : "user", content: String(m.content).slice(0, 20000) })) : null;
     if (!messages?.length) return json({ error: "bad_request" }, 400);
     console.log(JSON.stringify({ event: "ai", uid, email: claims.email, usedToday, limit }));
-    const ask = (jsonMode) => fetch(GROQ, {
+    // Low reasoning and a cap on the answer keep each request near 2,000 tokens, so the shared free
+    // allowance (per minute and per day) lasts; when the main model is busy, the smaller one answers.
+    const ask = (model, jsonMode) => fetch(GROQ, {
       method: "POST",
       headers: { authorization: `Bearer ${env.GROQ_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: MODEL, temperature: 0.4, messages, ...(jsonMode ? { response_format: { type: "json_object" } } : {}) }),
+      body: JSON.stringify({ model, temperature: 0.4, reasoning_effort: "low", max_completion_tokens: 1500, messages, ...(jsonMode ? { response_format: { type: "json_object" } } : {}) }),
     });
-    let r = await ask(body.json !== false);
-    if (r.status === 400) r = await ask(false);
-    if (r.status === 429) return json({ error: "provider_busy" }, 429);
+    const tryModel = async (model) => {
+      let res = await ask(model, body.json !== false);
+      if (res.status === 400) res = await ask(model, false);
+      return res;
+    };
+    let model = MODEL;
+    let r = await tryModel(model);
+    if (r.status === 429) {
+      console.log(JSON.stringify({ event: "ai_busy", uid, model, retryAfter: r.headers.get("retry-after") }));
+      model = FALLBACK_MODEL;
+      r = await tryModel(model);
+    }
+    if (r.status === 429) {
+      const wait = Math.min(120, Math.ceil(Number(r.headers.get("retry-after")) || 30));
+      return json({ error: "provider_busy", retryAfter: wait }, 429);
+    }
     if (!r.ok) {
       console.error(JSON.stringify({ event: "ai_error", uid, status: r.status, body: (await r.text()).slice(0, 300) }));
       return json({ error: "provider_error", status: r.status }, 502);
@@ -126,16 +143,21 @@ export default {
     const out = await r.json();
     const tokens = Number(out.usage?.total_tokens) || 0;
 
-    // Count the request in the caller's profile (status and limit are left untouched).
-    const fields = {
-      aiDay: { stringValue: day },
-      aiToday: { integerValue: String(usedToday + 1) },
-      aiCalls: { integerValue: String((Number(val(f.aiCalls)) || 0) + 1) },
-      aiTokens: { integerValue: String((Number(val(f.aiTokens)) || 0) + tokens) },
-    };
-    const mask = Object.keys(fields).map((k) => `updateMask.fieldPaths=${k}`).join("&");
-    await fetch(`${fsUrl(uid)}?${mask}`, { method: "PATCH", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ fields }) });
+    // Count the request in the caller's profile with the database's own atomic "add", so requests
+    // sent at the same moment are all counted (status and limit are left untouched).
+    const add = (fieldPath, n) => ({ fieldPath, increment: { integerValue: String(n) } });
+    const name = `projects/${PROJECT}/databases/(default)/documents/users/${uid}`;
+    const commit = (write) => fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents:commit`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ writes: [write] }) });
+    const addOne = { update: { name, fields: {} }, updateMask: { fieldPaths: [] }, updateTransforms: [add("aiToday", 1), add("aiCalls", 1), add("aiTokens", tokens)], currentDocument: { exists: true } };
+    if (val(f.aiDay) === day) await commit(addOne);
+    else {
+      // First request of the day restarts the count, but only if nothing else wrote in between;
+      // otherwise another request already started the day, so just add one.
+      const restart = await commit({ update: { name, fields: { aiDay: { stringValue: day }, aiToday: { integerValue: "1" } } }, updateMask: { fieldPaths: ["aiDay", "aiToday"] }, updateTransforms: [add("aiCalls", 1), add("aiTokens", tokens)], currentDocument: doc.updateTime ? { updateTime: doc.updateTime } : { exists: true } });
+      if (!restart.ok) await commit(addOne);
+    }
 
-    return json({ choices: out.choices, usage: out.usage, model: MODEL, remaining: limit - usedToday - 1, limit });
+    console.log(JSON.stringify({ event: "ai_ok", uid, model, tokens, left: r.headers.get("x-ratelimit-remaining-tokens") }));
+    return json({ choices: out.choices, usage: out.usage, model, remaining: limit - usedToday - 1, limit });
   },
 };

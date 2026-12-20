@@ -3,6 +3,14 @@
 Every push to `main` is built and tested; only tagged versions are published to phones.
 Major versions bundle a set of features that are switched on together.
 
+## v2.1.2
+Ready for 10–20 people at once.
+- Shared AI: when the main model is busy, a second model answers; each request uses fewer tokens; if both are busy, the message says how many seconds to wait.
+- AI usage is counted exactly even when requests arrive at the same moment (no lost counts, the daily limit holds).
+- Background checks: each phone gets its own minute, so phones on one home WiFi don't ask the airlines at the same moment.
+- Google: at most 3 requests at once per phone, with one polite retry when Google says "too many requests".
+- New load tests: 20 users on the AI server and 20 users on the database (real rules) at the same time.
+
 ## v2.1.1
 - Edit a trip from the Edit button on its ticket, or the Edit trip tab; Save stays on screen while you scroll the form.
 - One progress bar while searching (no floating copy on the Flights screen).
