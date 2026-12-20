@@ -558,3 +558,5 @@ html, body { overflow-x: clip; }
   .tabbar button.on { color: #15203f; }
   .trip-head { background: #121a36; }
 }
+.acct-card, .fb-card, .update { position: relative; z-index: 2; }
+.topbar .brand { white-space: nowrap; }
