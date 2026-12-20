@@ -208,10 +208,22 @@ export default {
     // send visitors to the GitHub download instead of a bare "not found".
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/trip-flights.apk"))
       return Response.redirect("https://github.com/adibend/trip-flights-app/releases/latest/download/trip-flights.apk", 302);
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, key: Boolean(env.GROQ_API_KEY), relay: true });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, key: Boolean(env.GROQ_API_KEY), relay: true, mailTest: true });
     if (request.method === "POST" && url.pathname === "/relay") return relay(request, env);
     if (request.method === "POST" && url.pathname === "/signup-notice") return signupNotice(request, env);
     if (request.method === "POST" && url.pathname === "/feedback") return feedback(request, env);
+    // Email check for CI: sends one test email to the admin and reports Resend's answer (probe key only).
+    if (request.method === "POST" && url.pathname === "/mail-test") {
+      const k = request.headers.get("x-relay-test");
+      if (!env.RELAY_TEST_KEY || k !== env.RELAY_TEST_KEY) return json({ error: "not_allowed" }, 403);
+      if (!env.RESEND_API_KEY) return json({ key: false });
+      const r = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+        body: JSON.stringify({ from: `Trip Flights <${RESEND_FROM}>`, to: [ADMIN_EMAIL], subject: "Trip Flights: email test", html: "<p>The app's server can email you. Feedback and new sign-ups will arrive like this.</p>" }),
+      });
+      return json({ key: true, keyStart: env.RESEND_API_KEY.slice(0, 3), status: r.status, answer: (await r.text()).slice(0, 300) });
+    }
     if (request.method !== "POST" || url.pathname !== "/chat") return json({ error: "not_found" }, 404);
     if (!env.GROQ_API_KEY) return json({ error: "not_configured" }, 503);
 
