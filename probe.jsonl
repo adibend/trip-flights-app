@@ -1,0 +1,321 @@
+{"time":"2026-12-20T09:32:30.177Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[200],"ms":391,"error":"page without results data"}
+{"time":"2026-12-20T09:32:30.564Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[200],"ms":387,"error":""}
+{"time":"2026-12-20T09:32:31.001Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":436,"error":""}
+{"time":"2026-12-20T09:32:31.331Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":328,"error":""}
+{"time":"2026-12-20T09:32:31.528Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":196,"error":""}
+{"time":"2026-12-20T09:32:31.740Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":212,"error":""}
+{"time":"2026-12-20T09:32:32.469Z","site":"wizz","route":"TLV-OTP","ok":false,"offers":0,"statuses":[200,200,200],"ms":729,"error":"Cannot read properties of undefined (reading 'USD')"}
+{"time":"2026-12-20T09:32:33.105Z","site":"wizz","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200,200,200],"ms":636,"error":"Cannot read properties of undefined (reading 'USD')"}
+{"time":"2026-12-20T09:32:33.726Z","site":"wizz","route":"TLV-BUD","ok":false,"offers":0,"statuses":[200,200,200],"ms":621,"error":"Cannot read properties of undefined (reading 'USD')"}
+{"time":"2026-12-20T09:37:16.766Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2219881 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-20T09:37:17.430Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2219310 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T09:37:18.333Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2219764 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-20T09:37:19.022Z","site":"google","route":"TLV-OTP","ok":true,"offers":6,"statuses":[200],"ms":686,"error":""}
+{"time":"2026-12-20T09:37:19.814Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":791,"error":""}
+{"time":"2026-12-20T09:37:20.336Z","site":"google","route":"LTN-CLJ","ok":true,"offers":3,"statuses":[200],"ms":523,"error":""}
+{"time":"2026-12-20T09:37:20.519Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":182,"error":""}
+{"time":"2026-12-20T09:37:20.674Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":155,"error":""}
+{"time":"2026-12-20T09:37:20.806Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":131,"error":""}
+{"time":"2026-12-20T09:37:21.607Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":1,"statuses":[200,200,200],"ms":800,"error":""}
+{"time":"2026-12-20T09:37:22.121Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":514,"error":""}
+{"time":"2026-12-20T09:37:22.527Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":406,"error":""}
+{"time":"2026-12-20T10:57:04.942Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2225720 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T10:57:05.264Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1967719 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:3,ds:4,ds:2,ds:5,ds:6,ds:1"}
+{"time":"2026-12-20T10:57:05.719Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2226491 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T10:57:06.005Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[200],"ms":282,"error":""}
+{"time":"2026-12-20T10:57:06.555Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[200],"ms":549,"error":""}
+{"time":"2026-12-20T10:57:06.945Z","site":"google","route":"LTN-CLJ","ok":true,"offers":3,"statuses":[200],"ms":390,"error":""}
+{"time":"2026-12-20T10:57:07.337Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":391,"error":""}
+{"time":"2026-12-20T10:57:07.559Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":222,"error":""}
+{"time":"2026-12-20T10:57:07.775Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":215,"error":""}
+{"time":"2026-12-20T10:57:08.744Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":1,"statuses":[200,200,200],"ms":968,"error":""}
+{"time":"2026-12-20T10:57:09.333Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":589,"error":""}
+{"time":"2026-12-20T10:57:10.042Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":709,"error":""}
+{"time":"2026-12-20T11:23:58.972Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2224945 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-20T11:23:59.517Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2231175 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-20T11:24:00.001Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2220176 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T11:24:00.528Z","site":"google","route":"TLV-OTP","ok":true,"offers":6,"statuses":[200],"ms":524,"error":""}
+{"time":"2026-12-20T11:24:01.222Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":694,"error":""}
+{"time":"2026-12-20T11:24:01.725Z","site":"google","route":"LTN-CLJ","ok":true,"offers":3,"statuses":[200],"ms":503,"error":""}
+{"time":"2026-12-20T11:24:02.044Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":318,"error":""}
+{"time":"2026-12-20T11:24:02.214Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":170,"error":""}
+{"time":"2026-12-20T11:24:02.378Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":164,"error":""}
+{"time":"2026-12-20T11:24:03.169Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":1,"statuses":[200,200,200],"ms":791,"error":""}
+{"time":"2026-12-20T11:24:03.669Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":499,"error":""}
+{"time":"2026-12-20T11:24:04.131Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":462,"error":""}
+{"time":"2026-12-20T12:54:27.283Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2219420 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-20T12:54:27.960Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2219536 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-20T12:54:28.229Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1901759 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:3,ds:4,ds:2,ds:5,ds:1,ds:6"}
+{"time":"2026-12-20T12:54:29.004Z","site":"google","route":"TLV-OTP","ok":true,"offers":6,"statuses":[200],"ms":772,"error":""}
+{"time":"2026-12-20T12:54:29.187Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[200],"ms":183,"error":""}
+{"time":"2026-12-20T12:54:29.763Z","site":"google","route":"LTN-CLJ","ok":true,"offers":3,"statuses":[200],"ms":576,"error":""}
+{"time":"2026-12-20T12:54:29.968Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":204,"error":""}
+{"time":"2026-12-20T12:54:30.127Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":158,"error":""}
+{"time":"2026-12-20T12:54:30.279Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":152,"error":""}
+{"time":"2026-12-20T12:54:30.951Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":1,"statuses":[200,200,200],"ms":671,"error":""}
+{"time":"2026-12-20T12:54:31.443Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":491,"error":""}
+{"time":"2026-12-20T12:54:31.888Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":444,"error":""}
+{"time":"2026-12-20T14:51:45.404Z","site":"google-diag","route":"plain","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=84128 title=Verifying... consent=false keys="}
+{"time":"2026-12-20T14:51:46.239Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2217915 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T14:51:46.961Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2229412 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T14:51:47.648Z","site":"google","route":"TLV-OTP","ok":true,"offers":6,"statuses":[200],"ms":684,"error":""}
+{"time":"2026-12-20T14:51:48.485Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":837,"error":""}
+{"time":"2026-12-20T14:51:48.700Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":215,"error":"page without results data"}
+{"time":"2026-12-20T14:51:49.042Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":341,"error":""}
+{"time":"2026-12-20T14:51:49.280Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":238,"error":""}
+{"time":"2026-12-20T14:51:49.453Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":173,"error":""}
+{"time":"2026-12-20T14:51:50.599Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":1,"statuses":[200,200,200],"ms":1145,"error":""}
+{"time":"2026-12-20T14:51:51.376Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":777,"error":""}
+{"time":"2026-12-20T14:51:51.970Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":594,"error":""}
+{"time":"2026-12-20T15:43:48.479Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2230967 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T15:43:49.658Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2219622 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T15:43:49.781Z","site":"google-diag","route":"gl","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=83907 title=Verifying... consent=false keys="}
+{"time":"2026-12-20T15:43:50.580Z","site":"google","route":"TLV-OTP","ok":true,"offers":6,"statuses":[200],"ms":798,"error":""}
+{"time":"2026-12-20T15:43:51.500Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":919,"error":""}
+{"time":"2026-12-20T15:43:52.070Z","site":"google","route":"LTN-CLJ","ok":true,"offers":3,"statuses":[200],"ms":569,"error":""}
+{"time":"2026-12-20T15:43:52.258Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":187,"error":""}
+{"time":"2026-12-20T15:43:52.418Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":159,"error":""}
+{"time":"2026-12-20T15:43:52.578Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":160,"error":""}
+{"time":"2026-12-20T15:43:53.203Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":1,"statuses":[200,200,200],"ms":624,"error":""}
+{"time":"2026-12-20T15:43:53.703Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":499,"error":""}
+{"time":"2026-12-20T15:43:54.136Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":433,"error":""}
+{"time":"2026-12-20T20:09:59.812Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2229882 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T20:10:00.713Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2230068 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-20T20:10:01.601Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2230100 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-20T20:10:02.585Z","site":"google","route":"TLV-OTP","ok":true,"offers":6,"statuses":[200],"ms":981,"error":""}
+{"time":"2026-12-20T20:10:03.501Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":916,"error":""}
+{"time":"2026-12-20T20:10:04.045Z","site":"google","route":"LTN-CLJ","ok":true,"offers":3,"statuses":[200],"ms":544,"error":""}
+{"time":"2026-12-20T20:10:04.448Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":402,"error":""}
+{"time":"2026-12-20T20:10:04.677Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":228,"error":""}
+{"time":"2026-12-20T20:10:04.929Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":252,"error":""}
+{"time":"2026-12-20T20:10:05.769Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":1,"statuses":[200,200,200],"ms":839,"error":""}
+{"time":"2026-12-20T20:10:06.444Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":675,"error":""}
+{"time":"2026-12-20T20:10:07.114Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":669,"error":""}
+{"time":"2026-12-20T23:41:46.626Z","site":"google-diag","route":"plain","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=85464 title=Verifying... consent=false keys="}
+{"time":"2026-12-20T23:41:47.770Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2218852 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T23:41:48.388Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2229832 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-20T23:41:49.036Z","site":"google","route":"TLV-OTP","ok":true,"offers":6,"statuses":[200],"ms":644,"error":""}
+{"time":"2026-12-20T23:41:49.811Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":775,"error":""}
+{"time":"2026-12-20T23:41:50.133Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":321,"error":""}
+{"time":"2026-12-20T23:41:50.459Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":325,"error":""}
+{"time":"2026-12-20T23:41:50.667Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":208,"error":""}
+{"time":"2026-12-20T23:41:50.896Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":229,"error":""}
+{"time":"2026-12-20T23:41:51.853Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":1,"statuses":[200,200,200],"ms":956,"error":""}
+{"time":"2026-12-20T23:41:52.859Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":1006,"error":""}
+{"time":"2026-12-20T23:41:53.452Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":594,"error":""}
+{"time":"2026-12-21T05:52:22.103Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1890137 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:2,ds:4,ds:3,ds:6,ds:1,ds:5"}
+{"time":"2026-12-21T05:52:22.253Z","site":"google-diag","route":"search","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=83699 title=Verifying... consent=false keys="}
+{"time":"2026-12-21T05:52:22.979Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2268153 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-21T05:52:23.689Z","site":"google","route":"TLV-OTP","ok":true,"offers":7,"statuses":[200],"ms":707,"error":""}
+{"time":"2026-12-21T05:52:23.976Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[200],"ms":287,"error":""}
+{"time":"2026-12-21T05:52:24.110Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":133,"error":"page without results data"}
+{"time":"2026-12-21T05:52:24.403Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":293,"error":""}
+{"time":"2026-12-21T05:52:24.626Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":222,"error":""}
+{"time":"2026-12-21T05:52:24.929Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":303,"error":""}
+{"time":"2026-12-21T05:52:25.932Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":1003,"error":""}
+{"time":"2026-12-21T05:52:26.551Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":619,"error":""}
+{"time":"2026-12-21T05:52:27.179Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":629,"error":""}
+{"time":"2026-12-21T15:43:22.286Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2211729 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-21T15:43:23.162Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2223126 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-21T15:43:23.211Z","site":"google-diag","route":"gl","ok":false,"offers":0,"statuses":[401],"ms":0,"error":"len=22 title=- consent=false keys="}
+{"time":"2026-12-21T15:43:23.367Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[401],"ms":155,"error":"page without results data"}
+{"time":"2026-12-21T15:43:23.419Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[401],"ms":52,"error":"page without results data"}
+{"time":"2026-12-21T15:43:23.768Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":349,"error":""}
+{"time":"2026-12-21T15:43:23.813Z","site":"ryanair","route":"STN-BGY","ok":false,"offers":0,"statuses":[401],"ms":45,"error":"Ryanair HTTP 401"}
+{"time":"2026-12-21T15:43:24.074Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":261,"error":""}
+{"time":"2026-12-21T15:43:24.143Z","site":"ryanair","route":"DUB-STN","ok":false,"offers":0,"statuses":[401],"ms":69,"error":"Ryanair HTTP 401"}
+{"time":"2026-12-21T15:43:25.257Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":1113,"error":""}
+{"time":"2026-12-21T15:43:25.549Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":0,"statuses":[401,401,404],"ms":291,"error":""}
+{"time":"2026-12-21T15:43:26.209Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":660,"error":""}
+{"time":"2026-12-21T23:06:10.284Z","site":"google-diag","route":"plain","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=1364577 title=Google Flights consent=false keys=ds:0"}
+{"time":"2026-12-21T23:06:10.667Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1849509 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-21T23:06:11.036Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1793323 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:4,ds:3,ds:6,ds:5,ds:2,ds:1"}
+{"time":"2026-12-21T23:06:11.387Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[200],"ms":349,"error":""}
+{"time":"2026-12-21T23:06:11.592Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[200],"ms":204,"error":"page without results data"}
+{"time":"2026-12-21T23:06:11.840Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":248,"error":""}
+{"time":"2026-12-21T23:06:12.146Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":306,"error":""}
+{"time":"2026-12-21T23:06:12.333Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":187,"error":""}
+{"time":"2026-12-21T23:06:12.416Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":83,"error":""}
+{"time":"2026-12-21T23:06:13.220Z","site":"wizz","route":"TLV-OTP","ok":false,"offers":0,"statuses":[200,200,500],"ms":804,"error":"Wizz HTTP 500"}
+{"time":"2026-12-21T23:06:14.269Z","site":"wizz","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200,200,500],"ms":1049,"error":"Wizz HTTP 500"}
+{"time":"2026-12-21T23:06:14.896Z","site":"wizz","route":"TLV-BUD","ok":false,"offers":0,"statuses":[200,200,500],"ms":627,"error":"Wizz HTTP 500"}
+{"time":"2026-12-22T06:51:04.069Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2152556 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-22T06:51:04.795Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2152859 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-22T06:51:05.361Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2152681 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-22T06:51:05.879Z","site":"google","route":"TLV-OTP","ok":true,"offers":8,"statuses":[200],"ms":515,"error":""}
+{"time":"2026-12-22T06:51:06.719Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":839,"error":""}
+{"time":"2026-12-22T06:51:06.901Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":181,"error":"page without results data"}
+{"time":"2026-12-22T06:51:07.264Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":362,"error":""}
+{"time":"2026-12-22T06:51:07.431Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":167,"error":""}
+{"time":"2026-12-22T06:51:07.648Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":216,"error":""}
+{"time":"2026-12-22T06:51:09.049Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":1,"statuses":[200,200,200],"ms":1400,"error":""}
+{"time":"2026-12-22T06:51:09.846Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":1,"statuses":[200,200,200],"ms":797,"error":""}
+{"time":"2026-12-22T06:51:10.800Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":3,"statuses":[200,200,200],"ms":954,"error":""}
+{"time":"2026-12-22T15:57:25.384Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1802725 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:1,ds:6,ds:4,ds:5"}
+{"time":"2026-12-22T15:57:25.788Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1844012 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:4,ds:3,ds:2,ds:6,ds:5,ds:1"}
+{"time":"2026-12-22T15:57:26.106Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1792886 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:4,ds:3,ds:6,ds:2,ds:5,ds:1"}
+{"time":"2026-12-22T15:57:26.161Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[401],"ms":52,"error":"page without results data"}
+{"time":"2026-12-22T15:57:26.517Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[200],"ms":356,"error":""}
+{"time":"2026-12-22T15:57:26.829Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":311,"error":""}
+{"time":"2026-12-22T15:57:27.140Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":310,"error":""}
+{"time":"2026-12-22T15:57:27.671Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":530,"error":""}
+{"time":"2026-12-22T15:57:27.913Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":242,"error":""}
+{"time":"2026-12-22T15:57:28.876Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":1,"statuses":[200,200,200],"ms":962,"error":""}
+{"time":"2026-12-22T15:57:29.555Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":1,"statuses":[200,200,200],"ms":679,"error":""}
+{"time":"2026-12-22T15:57:30.158Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":3,"statuses":[200,200,200],"ms":602,"error":""}
+{"time":"2026-12-22T21:33:27.583Z","site":"google-diag","route":"plain","ok":false,"offers":0,"statuses":[401],"ms":0,"error":"len=22 title=- consent=false keys="}
+{"time":"2026-12-22T21:33:27.746Z","site":"google-diag","route":"search","ok":false,"offers":0,"statuses":[401],"ms":0,"error":"len=22 title=- consent=false keys="}
+{"time":"2026-12-22T21:33:27.814Z","site":"google-diag","route":"gl","ok":false,"offers":0,"statuses":[401],"ms":0,"error":"len=22 title=- consent=false keys="}
+{"time":"2026-12-22T21:33:27.869Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[401],"ms":54,"error":"page without results data"}
+{"time":"2026-12-22T21:33:28.769Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":899,"error":""}
+{"time":"2026-12-22T21:33:28.974Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":205,"error":"page without results data"}
+{"time":"2026-12-22T21:33:29.031Z","site":"ryanair","route":"STN-BGY","ok":false,"offers":0,"statuses":[401],"ms":57,"error":"Ryanair HTTP 401"}
+{"time":"2026-12-22T21:33:29.115Z","site":"ryanair","route":"TLV-BUD","ok":false,"offers":0,"statuses":[401],"ms":83,"error":"Ryanair HTTP 401"}
+{"time":"2026-12-22T21:33:29.486Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":371,"error":""}
+{"time":"2026-12-22T21:33:29.611Z","site":"wizz","route":"TLV-OTP","ok":false,"offers":0,"statuses":[401,401,401],"ms":124,"error":"Wizz HTTP 401"}
+{"time":"2026-12-22T21:33:29.783Z","site":"wizz","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[401,401,401],"ms":171,"error":"Wizz HTTP 401"}
+{"time":"2026-12-22T21:33:30.162Z","site":"wizz","route":"TLV-BUD","ok":false,"offers":0,"statuses":[401,404,401],"ms":379,"error":"Wizz HTTP 401"}
+{"time":"2026-12-23T02:34:07.170Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1793194 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:4,ds:3,ds:5,ds:2,ds:1,ds:6"}
+{"time":"2026-12-23T02:34:07.356Z","site":"google-diag","route":"search","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=84069 title=Verifying... consent=false keys="}
+{"time":"2026-12-23T02:34:07.677Z","site":"google-diag","route":"gl","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=1365644 title=Google Flights consent=false keys=ds:0"}
+{"time":"2026-12-23T02:34:08.099Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[200],"ms":419,"error":""}
+{"time":"2026-12-23T02:34:08.408Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[200],"ms":309,"error":""}
+{"time":"2026-12-23T02:34:08.703Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":294,"error":""}
+{"time":"2026-12-23T02:34:08.930Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":226,"error":""}
+{"time":"2026-12-23T02:34:09.102Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":171,"error":""}
+{"time":"2026-12-23T02:34:09.271Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":168,"error":""}
+{"time":"2026-12-23T02:34:10.166Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":894,"error":""}
+{"time":"2026-12-23T02:34:10.659Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":492,"error":""}
+{"time":"2026-12-23T02:34:11.153Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":493,"error":""}
+{"time":"2026-12-23T11:37:48.889Z","site":"google-diag","route":"plain","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=84271 title=Verifying... consent=false keys="}
+{"time":"2026-12-23T11:37:49.595Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2161960 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-23T11:37:50.349Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2162093 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-23T11:37:50.545Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[200],"ms":194,"error":"page without results data"}
+{"time":"2026-12-23T11:37:51.361Z","site":"google","route":"TLV-WAW","ok":true,"offers":8,"statuses":[200],"ms":816,"error":""}
+{"time":"2026-12-23T11:37:51.814Z","site":"google","route":"LTN-CLJ","ok":true,"offers":3,"statuses":[200],"ms":452,"error":""}
+{"time":"2026-12-23T11:37:52.004Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":189,"error":""}
+{"time":"2026-12-23T11:37:52.178Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":174,"error":""}
+{"time":"2026-12-23T11:37:52.352Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":174,"error":""}
+{"time":"2026-12-23T11:37:53.284Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":932,"error":""}
+{"time":"2026-12-23T11:37:53.830Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":546,"error":""}
+{"time":"2026-12-23T11:37:54.294Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":464,"error":""}
+{"time":"2026-12-23T19:06:58.793Z","site":"google-diag","route":"plain","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=84804 title=Verifying... consent=false keys="}
+{"time":"2026-12-23T19:06:59.960Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2163366 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-23T19:07:00.611Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2163365 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-23T19:07:00.780Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[401],"ms":166,"error":"page without results data"}
+{"time":"2026-12-23T19:07:01.819Z","site":"google","route":"TLV-WAW","ok":true,"offers":8,"statuses":[200],"ms":1039,"error":""}
+{"time":"2026-12-23T19:07:02.420Z","site":"google","route":"LTN-CLJ","ok":true,"offers":3,"statuses":[200],"ms":600,"error":""}
+{"time":"2026-12-23T19:07:02.798Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":377,"error":""}
+{"time":"2026-12-23T19:07:03.194Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":396,"error":""}
+{"time":"2026-12-23T19:07:03.485Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":290,"error":""}
+{"time":"2026-12-23T19:07:04.535Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":1049,"error":""}
+{"time":"2026-12-23T19:07:05.511Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":975,"error":""}
+{"time":"2026-12-23T19:07:06.464Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":952,"error":""}
+{"time":"2026-12-24T00:29:34.625Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1848908 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:1,ds:4"}
+{"time":"2026-12-24T00:29:35.080Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1812015 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:2,ds:4,ds:1,ds:3,ds:6,ds:5"}
+{"time":"2026-12-24T00:29:35.454Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1792605 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:2,ds:4,ds:3,ds:6,ds:1,ds:5"}
+{"time":"2026-12-24T00:29:35.933Z","site":"google","route":"TLV-OTP","ok":true,"offers":8,"statuses":[200],"ms":476,"error":""}
+{"time":"2026-12-24T00:29:36.538Z","site":"google","route":"TLV-WAW","ok":true,"offers":8,"statuses":[200],"ms":604,"error":""}
+{"time":"2026-12-24T00:29:36.930Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":391,"error":""}
+{"time":"2026-12-24T00:29:37.318Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":387,"error":""}
+{"time":"2026-12-24T00:29:37.806Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":488,"error":""}
+{"time":"2026-12-24T00:29:38.281Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":475,"error":""}
+{"time":"2026-12-24T00:29:39.094Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":0,"statuses":[401,404,404],"ms":813,"error":""}
+{"time":"2026-12-24T00:29:40.066Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":972,"error":""}
+{"time":"2026-12-24T00:29:40.772Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":706,"error":""}
+{"time":"2026-12-24T08:58:51.982Z","site":"google-diag","route":"plain","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=85424 title=Verifying... consent=false keys="}
+{"time":"2026-12-24T08:58:52.271Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1792224 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:6,ds:4,ds:1,ds:5"}
+{"time":"2026-12-24T08:58:52.389Z","site":"google-diag","route":"gl","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=85616 title=Verifying... consent=false keys="}
+{"time":"2026-12-24T08:58:52.658Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[200],"ms":268,"error":""}
+{"time":"2026-12-24T08:58:53.349Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":691,"error":""}
+{"time":"2026-12-24T08:58:53.626Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":277,"error":"page without results data"}
+{"time":"2026-12-24T08:58:53.838Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":211,"error":""}
+{"time":"2026-12-24T08:58:54.012Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":174,"error":""}
+{"time":"2026-12-24T08:58:54.198Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":186,"error":""}
+{"time":"2026-12-24T08:58:55.374Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":1175,"error":""}
+{"time":"2026-12-24T08:58:55.945Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":571,"error":""}
+{"time":"2026-12-24T08:58:56.447Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":502,"error":""}
+{"time":"2026-12-24T17:20:39.865Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2204403 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-24T17:20:40.828Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2204780 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-24T17:20:41.443Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2204611 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-24T17:20:41.720Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[200],"ms":275,"error":""}
+{"time":"2026-12-24T17:20:42.367Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":646,"error":""}
+{"time":"2026-12-24T17:20:42.791Z","site":"google","route":"LTN-CLJ","ok":true,"offers":1,"statuses":[200],"ms":423,"error":""}
+{"time":"2026-12-24T17:20:43.137Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":345,"error":""}
+{"time":"2026-12-24T17:20:43.304Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":167,"error":""}
+{"time":"2026-12-24T17:20:43.613Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":309,"error":""}
+{"time":"2026-12-24T17:20:44.486Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":873,"error":""}
+{"time":"2026-12-24T17:20:45.399Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":913,"error":""}
+{"time":"2026-12-24T17:20:45.935Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":535,"error":""}
+{"time":"2026-12-24T23:03:46.698Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1791970 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:3,ds:4,ds:2,ds:6,ds:1,ds:5"}
+{"time":"2026-12-24T23:03:47.329Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1791929 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:6,ds:5,ds:1"}
+{"time":"2026-12-24T23:03:47.681Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1792610 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:4,ds:2,ds:3,ds:5,ds:6,ds:1"}
+{"time":"2026-12-24T23:03:47.945Z","site":"google","route":"TLV-OTP","ok":false,"offers":0,"statuses":[200],"ms":261,"error":""}
+{"time":"2026-12-24T23:03:48.170Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[200],"ms":224,"error":""}
+{"time":"2026-12-24T23:03:48.420Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":250,"error":""}
+{"time":"2026-12-24T23:03:48.705Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":284,"error":""}
+{"time":"2026-12-24T23:03:48.913Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200],"ms":208,"error":""}
+{"time":"2026-12-24T23:03:49.166Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":253,"error":""}
+{"time":"2026-12-24T23:03:50.049Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":882,"error":""}
+{"time":"2026-12-24T23:03:51.057Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200,200,200],"ms":1008,"error":""}
+{"time":"2026-12-24T23:03:51.604Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":547,"error":""}
+{"time":"2026-12-25T06:23:45.301Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2186489 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-25T06:23:45.708Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2186162 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-25T06:23:46.095Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2186847 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-25T06:23:46.505Z","site":"google","route":"TLV-OTP","ok":true,"offers":8,"statuses":[200],"ms":407,"error":""}
+{"time":"2026-12-25T06:23:47.203Z","site":"google","route":"TLV-WAW","ok":true,"offers":6,"statuses":[200],"ms":698,"error":""}
+{"time":"2026-12-25T06:23:47.704Z","site":"google","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200],"ms":501,"error":""}
+{"time":"2026-12-25T06:23:48.014Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":309,"error":""}
+{"time":"2026-12-25T06:23:48.413Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200,200],"ms":399,"error":""}
+{"time":"2026-12-25T06:23:48.603Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":190,"error":""}
+{"time":"2026-12-25T06:23:50.579Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":1975,"error":""}
+{"time":"2026-12-25T06:23:51.159Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":1,"statuses":[200,200,200],"ms":580,"error":""}
+{"time":"2026-12-25T06:23:51.714Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":555,"error":""}
+{"time":"2026-12-25T15:49:19.068Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2187459 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-25T15:49:19.346Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1793289 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:3,ds:4,ds:2,ds:1,ds:6,ds:5"}
+{"time":"2026-12-25T15:49:19.613Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1793521 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:4,ds:2,ds:3,ds:6,ds:1,ds:5"}
+{"time":"2026-12-25T15:49:19.998Z","site":"google","route":"TLV-OTP","ok":true,"offers":8,"statuses":[200],"ms":383,"error":""}
+{"time":"2026-12-25T15:49:20.256Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[200],"ms":258,"error":""}
+{"time":"2026-12-25T15:49:20.657Z","site":"google","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200],"ms":401,"error":""}
+{"time":"2026-12-25T15:49:21.009Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":351,"error":""}
+{"time":"2026-12-25T15:49:21.663Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200,200],"ms":653,"error":""}
+{"time":"2026-12-25T15:49:21.876Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":212,"error":""}
+{"time":"2026-12-25T15:49:23.002Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":1125,"error":""}
+{"time":"2026-12-25T15:49:23.577Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":1,"statuses":[200,200,200],"ms":574,"error":""}
+{"time":"2026-12-25T15:49:24.122Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":545,"error":""}
+{"time":"2026-12-25T21:23:00.050Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2186545 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-25T21:23:00.666Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2186689 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-25T21:23:01.601Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2186918 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:2,ds:3,ds:4,ds:1"}
+{"time":"2026-12-25T21:23:02.260Z","site":"google","route":"TLV-OTP","ok":true,"offers":8,"statuses":[200],"ms":655,"error":""}
+{"time":"2026-12-25T21:23:03.144Z","site":"google","route":"TLV-WAW","ok":true,"offers":6,"statuses":[200],"ms":883,"error":""}
+{"time":"2026-12-25T21:23:03.863Z","site":"google","route":"LTN-CLJ","ok":true,"offers":2,"statuses":[200],"ms":718,"error":""}
+{"time":"2026-12-25T21:23:04.105Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":241,"error":""}
+{"time":"2026-12-25T21:23:04.457Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200,200],"ms":351,"error":""}
+{"time":"2026-12-25T21:23:04.648Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":191,"error":""}
+{"time":"2026-12-25T21:23:05.565Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":916,"error":""}
+{"time":"2026-12-25T21:23:06.112Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":1,"statuses":[200,200,200],"ms":547,"error":""}
+{"time":"2026-12-25T21:23:06.561Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":2,"statuses":[200,200,200],"ms":449,"error":""}
+{"time":"2026-12-26T02:25:25.630Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1793379 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:4,ds:3,ds:6,ds:2,ds:1,ds:5"}
+{"time":"2026-12-26T02:25:25.752Z","site":"google-diag","route":"search","ok":false,"offers":0,"statuses":[200],"ms":0,"error":"len=84068 title=Verifying... consent=false keys="}
+{"time":"2026-12-26T02:25:26.497Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2184862 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-26T02:25:27.069Z","site":"google","route":"TLV-OTP","ok":true,"offers":8,"statuses":[200],"ms":569,"error":""}
+{"time":"2026-12-26T02:25:27.873Z","site":"google","route":"TLV-WAW","ok":true,"offers":7,"statuses":[200],"ms":804,"error":""}
+{"time":"2026-12-26T02:25:28.437Z","site":"google","route":"LTN-CLJ","ok":true,"offers":5,"statuses":[200],"ms":563,"error":""}
+{"time":"2026-12-26T02:25:28.638Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":200,"error":""}
+{"time":"2026-12-26T02:25:28.976Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200,200],"ms":338,"error":""}
+{"time":"2026-12-26T02:25:29.133Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":157,"error":""}
+{"time":"2026-12-26T02:25:29.836Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":702,"error":""}
+{"time":"2026-12-26T02:25:30.589Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":1,"statuses":[200,200,200],"ms":753,"error":""}
+{"time":"2026-12-26T02:25:31.031Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":3,"statuses":[200,200,200],"ms":442,"error":""}
+{"time":"2026-12-26T11:04:46.662Z","site":"google-diag","route":"plain","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1849000 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:1,ds:2,ds:3,ds:4"}
+{"time":"2026-12-26T11:04:47.369Z","site":"google-diag","route":"search","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=2183731 title=Tel Aviv-Yafo to Bucharest | Google Flights consent=false keys=ds:0,ds:3,ds:2,ds:4,ds:1"}
+{"time":"2026-12-26T11:04:47.705Z","site":"google-diag","route":"gl","ok":true,"offers":0,"statuses":[200],"ms":0,"error":"len=1844949 title=Find Cheap Flights Worldwide &amp; Book Your Ticket - Google Flights consent=false keys=ds:0,ds:3,ds:4,ds:6,ds:2,ds:5,ds:1"}
+{"time":"2026-12-26T11:04:48.163Z","site":"google","route":"TLV-OTP","ok":true,"offers":8,"statuses":[200],"ms":456,"error":""}
+{"time":"2026-12-26T11:04:48.464Z","site":"google","route":"TLV-WAW","ok":false,"offers":0,"statuses":[200],"ms":301,"error":""}
+{"time":"2026-12-26T11:04:48.954Z","site":"google","route":"LTN-CLJ","ok":false,"offers":0,"statuses":[200],"ms":490,"error":""}
+{"time":"2026-12-26T11:04:49.111Z","site":"ryanair","route":"STN-BGY","ok":true,"offers":7,"statuses":[200],"ms":157,"error":""}
+{"time":"2026-12-26T11:04:49.484Z","site":"ryanair","route":"TLV-BUD","ok":true,"offers":0,"statuses":[200,200],"ms":373,"error":""}
+{"time":"2026-12-26T11:04:49.654Z","site":"ryanair","route":"DUB-STN","ok":true,"offers":7,"statuses":[200],"ms":170,"error":""}
+{"time":"2026-12-26T11:04:50.670Z","site":"wizz","route":"TLV-OTP","ok":true,"offers":2,"statuses":[200,200,200],"ms":1015,"error":""}
+{"time":"2026-12-26T11:04:51.218Z","site":"wizz","route":"LTN-CLJ","ok":true,"offers":1,"statuses":[200,200,200],"ms":548,"error":""}
+{"time":"2026-12-26T11:04:51.663Z","site":"wizz","route":"TLV-BUD","ok":true,"offers":3,"statuses":[200,200,200],"ms":445,"error":""}
