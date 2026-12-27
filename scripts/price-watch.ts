@@ -74,4 +74,11 @@ for (const doc of users.docs) {
   }
 }
 summary(`\n${checked} trips checked, ${sent} emails sent, ${failed} failed.`);
+// Test runs (a push that changes the watch) also email the admin a short report, which proves Gmail works.
+if (env.WATCH_REPORT === "1" && !DRY) {
+  const lines = [`Price watch test run ${now.toISOString().slice(0, 16)}Z`, `${checked} trips checked, ${sent} emails sent, ${failed} failed.`,
+    checked ? "" : "No trip of yours has \"Email me when the price drops\" on yet: turn it on on a trip's Price screen and run the watch again."];
+  await mail.sendMail({ from: `"Trip Flights" <${env.GMAIL_USER}>`, to: env.GMAIL_USER, subject: "Trip Flights: price watch test run", text: lines.join("\n") });
+  summary("Report emailed to the admin.");
+}
 if (failed && failed === checked) process.exit(1);

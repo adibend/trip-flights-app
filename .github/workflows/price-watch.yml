@@ -41,6 +41,7 @@ jobs:
       WATCH_SLOT: ${{ github.event.inputs.slot || (github.event_name == 'push' && 'all') || '' }}
       WATCH_ONLY: ${{ github.event.inputs.only || (github.event_name == 'push' && secrets.GMAIL_USER) || '' }}
       DRY_RUN: ${{ github.event.inputs.dry || '0' }}
+      WATCH_REPORT: ${{ (github.event_name != 'schedule' && '1') || '0' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
