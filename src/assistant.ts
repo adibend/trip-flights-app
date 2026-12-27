@@ -34,7 +34,13 @@ function codes(v: unknown): string {
   return [...out].join(",");
 }
 
-export function buildTripPrompt(request: string, today: string): { system: string; user: string } {
+/** An earlier exchange with the helper about the same trip, and the trip form as it stands now. */
+export interface AskContext {
+  turns: { who: "user" | "ai"; text: string }[];
+  current: unknown;
+}
+
+export function buildTripPrompt(request: string, today: string, ctx?: AskContext): { system: string; user: string } {
   const catalog = AIRPORTS.map((a) => `${a.code} ${a.city.en}`).join("; ");
   const system = [
     "You turn a traveller's request (any language) into a trip form for a flight-search app. Do not invent prices.",
@@ -47,8 +53,12 @@ export function buildTripPrompt(request: string, today: string): { system: strin
     '"simple":{"from":"TLV","to":"WAW","departFrom":"YYYY-MM-DD","departTo":"YYYY-MM-DD","oneWay":false,"returnFrom":"YYYY-MM-DD","returnTo":"YYYY-MM-DD","pax":2},',
     '"group":{"groups":[{"name":"Couple","adults":2,"childAges":[],"home":"TLV","via":"LTN,LGW","viaDate":"YYYY-MM-DD","viaEvent":"","viaEventDate":""}],"dest":"CLJ","meetFrom":"YYYY-MM-DD","meetTo":"YYYY-MM-DD","meetDaysMin":1,"meetDaysMax":2,"destBy":"YYYY-MM-DDTHH:MM","returnFrom":"YYYY-MM-DD","returnTo":"YYYY-MM-DD","destEvent":""},',
     '"directOnly":true,"summary":"one sentence","questions":["anything missing or assumed"]}. Fill only the part that matches kind.',
+    "When the conversation so far and the trip as it stands are given, this is a follow-up about the same trip: start from that trip, keep every detail the new message does not change, and ask only what is still open.",
   ].join(" ");
-  const user = `Request: ${request}\nAirport catalog (other IATA codes are allowed too): ${catalog}`;
+  const history = ctx?.turns.length
+    ? `Conversation so far:\n${ctx.turns.map((x) => `${x.who === "user" ? "Traveller" : "You"}: ${x.text}`).join("\n")}\nThe trip as it stands now (the traveller may have edited it): ${JSON.stringify(ctx.current)}\n`
+    : "";
+  const user = `${history}${history ? "New message from the traveller" : "Request"}: ${request}\nAirport catalog (other IATA codes are allowed too): ${catalog}`;
   return { system, user };
 }
 
@@ -126,7 +136,7 @@ export function parseDraft(text: string): DraftTrip {
   };
 }
 
-export async function draftTrip(http: Http, cfg: AiConfig, request: string, today = new Date().toISOString().slice(0, 10)): Promise<DraftTrip> {
-  const { system, user } = buildTripPrompt(request, today);
+export async function draftTrip(http: Http, cfg: AiConfig, request: string, today = new Date().toISOString().slice(0, 10), ctx?: AskContext): Promise<DraftTrip> {
+  const { system, user } = buildTripPrompt(request, today, ctx);
   return parseDraft(await askModel(http, cfg, system, user));
 }

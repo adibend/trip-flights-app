@@ -4,6 +4,13 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.3.1
+- Plan with AI keeps the conversation: answering its questions continues with the same trip, the earlier messages and the details already filled in (and any edits made to the form), instead of starting a new trip from scratch. The exchange shows as a chat; "New trip with AI" starts over.
+- The AI helper is easy to find: open on the start screen, and a "Rather say it in words?" row at the top of the trip form.
+- A new account waiting for approval sees a clear note that AI opens once the admin approves it.
+- Dates in the trip form show as DD/MM/YYYY on every phone (they followed the phone's format, e.g. 01/26/2027).
+- The account menu draws above the start screen's sun; the app name stays on one line.
+
 ## v2.3.0
 A new look, simple and clear: one question to start, three short steps, the price first.
 - Start screen: "Where to?" with one search box, popular places, "Say it in words" (AI) and "Meet in the middle" (group trip), and my trips below.

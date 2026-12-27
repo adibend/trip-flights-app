@@ -502,7 +502,7 @@ await step("Account: wrong password, then a new account waits for approval", asy
   await tap("#acct-close");
   await goTab("flights");
   expect(await page.locator("#ai-go").isDisabled(), "AI open before approval");
-  await page.locator("#sec-ai", { hasText: "Waiting for approval" }).waitFor();
+  await page.locator("#sec-ai", { hasText: "once the admin approves your account" }).waitFor();
 });
 await step("Admin: sees everyone, approves, sets a limit, reads trips and errors", async () => {
   await signOut();
@@ -593,6 +593,15 @@ await step("Plan with AI: a request in Hebrew becomes a trip to check, save and 
   expect(await page.locator("#r-direct").isChecked(), "direct only not set");
   expect(/מודלין/.test(await page.locator("#sec-ask").innerText()), "the model's question isn't shown");
   await page.locator("#sec-ask").screenshot({ path: `${OUT}/ask-card.png` });
+  // Answering its question continues the same conversation and the same trip.
+  await page.locator("#ask-text").fill("כן, מודלין זה בסדר. אנחנו 2");
+  await tap("#ask-go");
+  await page.waitForFunction(() => document.querySelectorAll(".bubble").length >= 4);
+  const follow = aiCalls[aiCalls.length - 1].body.messages[1].content;
+  expect(/Conversation so far:[\s\S]*אחותי רוצה לטוס/.test(follow) && /New message from the traveller: כן, מודלין/.test(follow), "the answer was sent without the earlier conversation");
+  expect(/The trip as it stands now/.test(follow) && /WAW/.test(follow), "the answer was sent without the trip as it stands");
+  expect((await tripCount()) === n + 1, "answering the helper made another trip");
+  await page.locator("#sec-ask").screenshot({ path: `${OUT}/ask-thread.png` });
   await save();
   await page.locator(".trip-head h1", { hasText: "אחותי לוורשה" }).waitFor();
   await search(/Search finished/);

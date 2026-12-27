@@ -88,6 +88,8 @@ interface State {
   askBusy: boolean;
   askError: string;
   askNote: { summary: string; questions: string[] } | null;
+  /** The conversation with the AI helper about one trip, so answers to its questions keep the context. */
+  askThread: { tripId: string; turns: { who: "user" | "ai"; text: string }[] } | null;
   prog: { done: number; total: number; last: string; start: number } | null;
   summary: string; // the outcome of the last search, shown above the details
   tour: number | null; // guided tour step being shown
@@ -185,11 +187,12 @@ const state: State = {
   askBusy: false,
   askError: "",
   askNote: null,
+  askThread: store.get<State["askThread"]>("askThread", null),
   prog: null,
   summary: "",
   tour: null,
   startErr: "",
-  askOpen: false,
+  askOpen: true,
   fb: { open: false, text: "", busy: false, note: "", error: "" },
   toast: "",
   update: null,
@@ -411,7 +414,7 @@ function tripScreen(): string {
     <p class="muted small"><span class="ref-key"></span> ${t("record")}</p></section>` : "");
     case "setup":
       // A trip just made by "Plan with AI" opens here, with the AI's notes above the form to check.
-      return (state.askNote ? assistantCard() : "") + settingsCard() + `<section class="card"><h2>${t("sources")}</h2>${sourcesLine()}</section>`;
+      return (state.askNote || askFollowUp() || state.askOpen ? assistantCard() : `<button class="ai-row" id="setup-ai">${icon("spark", 20)}<span>${t("setupAi")}</span></button>`) + settingsCard() + `<section class="card"><h2>${t("sources")}</h2>${sourcesLine()}</section>`;
     default:
       return rateLine() + search + (tr.kind === "simple" ? simpleView() : groupView());
   }
@@ -586,9 +589,11 @@ function bindStart() {
   }
   document.querySelectorAll<HTMLButtonElement>("[data-dest]").forEach((b) => (b.onclick = () => openWizard(b.dataset.dest!)));
   on("start-ai", () => {
-    state.askOpen = !state.askOpen;
+    state.askOpen = true;
     render();
-    if (state.askOpen) document.getElementById("ask-text")?.focus();
+    const ta = document.getElementById("ask-text");
+    ta?.scrollIntoView({ behavior: "smooth", block: "center" });
+    ta?.focus();
   });
   on("start-group", () => {
     const tr = newTrip("group");
@@ -705,6 +710,7 @@ function render() {
   bind();
   bindHelp();
   bindStart();
+  showDates();
   // Every redraw keeps the tour's highlight; the page only scrolls when the step changes.
   if (state.tour != null) {
     highlight(state.tour, tourScrolled !== state.tour);
@@ -1545,6 +1551,27 @@ const savePrefs = () => {
 };
 
 let watching = false;
+/** Native date fields show the phone's format (01/26/2027 on many phones); show DD/MM/YYYY over them. */
+function showDates() {
+  const fmt = (v: string) => {
+    const m = v.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}` : ""}` : t("pickDate");
+  };
+  document.querySelectorAll<HTMLInputElement>('input[type="date"], input[type="datetime-local"]').forEach((inp) => {
+    if (inp.parentElement?.classList.contains("date-wrap")) return;
+    const wrap = document.createElement("span");
+    wrap.className = "date-wrap";
+    const show = document.createElement("span");
+    show.className = "date-show";
+    show.textContent = fmt(inp.value);
+    inp.replaceWith(wrap);
+    wrap.append(show, inp);
+    const upd = () => (show.textContent = fmt(inp.value));
+    inp.addEventListener("input", upd);
+    inp.addEventListener("change", upd);
+  });
+}
+
 /** A new account waiting for approval: the server emails the admin (once a day at most). */
 async function tellAdminWaiting(uid: string) {
   const key = `tripflights.waitNotice.${uid}`;
@@ -1588,7 +1615,7 @@ function aiGate(): string {
   if (!AI_URL) return `<p class="muted small">${t("aiNotReady")}</p>`;
   if (!p) return `<p class="muted small">${t("aiSignIn")}</p><button class="link" data-open-account>${t("signIn")}</button>`;
   if (p.status === "blocked") return `<p class="error">${t("acctBlocked")}</p>`;
-  if (p.status !== "active" && !isAdmin()) return `<p class="muted small">${t("acctPending")}</p>`;
+  if (p.status !== "active" && !isAdmin()) return `<p class="pending-note">${icon("bell", 18)}<span>${t("aiPendingNote")}</span></p>`;
   return "";
 }
 const aiLeft = () => {
@@ -1614,34 +1641,48 @@ function aiCard(): string {
 }
 
 /** "Plan with AI": a request in the user's own words becomes a trip form to check and save. */
+/** The helper's conversation continues while its trip is open; elsewhere a message starts a new trip. */
+function askFollowUp(): boolean {
+  const th = state.askThread;
+  return !!th && state.screen === "trip" && state.activeId === th.tripId && state.trips.some((x) => x.id === th.tripId);
+}
+
 function assistantCard(): string {
   const n = state.askNote;
+  const follow = askFollowUp();
+  const turns = follow ? state.askThread!.turns : [];
   return `<section class="card ask-card" id="sec-ask">
     <h2>${t("askTitle")}</h2>
-    <textarea id="ask-text" rows="3" dir="auto" placeholder="${esc(t("askHint"))}">${esc(state.askText)}</textarea>
+    ${turns.length ? `<div class="ask-thread">${turns.map((x) => `<p class="bubble ${x.who}" dir="auto">${esc(x.text)}</p>`).join("")}</div>` : ""}
+    ${n && !follow ? `<div class="ask-note"><p><b>${esc(t("askDone"))}</b></p>${n.summary ? `<p dir="auto">${esc(n.summary)}</p>` : ""}${n.questions.length ? `<p class="small muted">${t("askCheck")}</p><ul>${n.questions.map((q) => `<li dir="auto">${esc(q)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+    ${follow && n ? `<p class="small muted">${t("askDone")}</p>` : ""}
+    <textarea id="ask-text" rows="3" dir="auto" placeholder="${esc(follow ? t("askReplyHint") : t("askHint"))}">${esc(state.askText)}</textarea>
     ${state.askError ? `<p class="error">${esc(state.askError)}</p>` : ""}
-    ${n ? `<div class="ask-note"><p><b>${esc(t("askDone"))}</b></p>${n.summary ? `<p dir="auto">${esc(n.summary)}</p>` : ""}${n.questions.length ? `<p class="small muted">${t("askCheck")}</p><ul>${n.questions.map((q) => `<li dir="auto">${esc(q)}</li>`).join("")}</ul>` : ""}</div>` : ""}
     ${aiGate() || aiLeft()}
-    <button class="primary" id="ask-go" ${state.askBusy || !canAi() || !state.askText.trim() ? "disabled" : ""}>${state.askBusy ? t("askBusy") : t("askGo")}</button>
+    <div class="row-btns"><button class="primary" id="ask-go" ${state.askBusy || !canAi() || !state.askText.trim() ? "disabled" : ""}>${state.askBusy ? t("askBusy") : follow ? t("askReply") : t("askGo")}</button>
+    ${follow ? `<button class="link" id="ask-new">${t("askNew")}</button>` : ""}</div>
   </section>`;
 }
 
 async function runAssistant() {
   const text = state.askText.trim();
   if (!text) return;
+  const follow = askFollowUp();
   state.askBusy = true;
   state.askError = "";
-  state.askNote = null;
   render();
   try {
-    const d = await draftTrip(nativeHttp, await aiConfig(), text);
-    logEvent("ai", `Plan with AI: "${text.slice(0, 120)}" → ${d.kind} trip ${d.name || ""}`);
-    const tr = newTrip(d.kind);
-    tr.name = d.name;
+    const cur = follow ? state.trips.find((x) => x.id === state.askThread!.tripId)! : null;
+    const ctx = cur ? { turns: state.askThread!.turns, current: cur.kind === "simple" ? { kind: "simple", name: cur.name, simple: cur.simple, directOnly: cur.rules.directOnly } : { kind: "group", name: cur.name, group: cur.multi, directOnly: cur.rules.directOnly } } : undefined;
+    const d = await draftTrip(nativeHttp, await aiConfig(), text, undefined, ctx);
+    logEvent("ai", `Plan with AI${cur ? " (answer)" : ""}: "${text.slice(0, 120)}" → ${d.kind} trip ${d.name || ""}`);
+    const tr = cur ?? newTrip(d.kind);
+    tr.kind = d.kind;
+    tr.name = d.name || tr.name;
     tr.simple = d.simple;
     tr.multi = d.multi;
     tr.rules = { ...tr.rules, directOnly: d.directOnly, maxStops: d.directOnly ? 0 : Math.max(1, tr.rules.maxStops) };
-    state.trips.push(tr);
+    if (!cur) state.trips.push(tr);
     state.activeId = tr.id;
     state.settingsOpen = true; state.tab = "setup"; state.screen = "trip";
     state.settingsError = d.problem;
@@ -1649,6 +1690,10 @@ async function runAssistant() {
     state.draftMulti = null;
     state.log = [];
     state.askNote = { summary: d.summary, questions: d.questions };
+    const reply = [d.summary, ...d.questions].filter(Boolean).join("\n");
+    const turns = [...(cur ? state.askThread!.turns : []), { who: "user" as const, text }, { who: "ai" as const, text: reply }].slice(-12);
+    state.askThread = { tripId: tr.id, turns };
+    store.set("askThread", state.askThread);
     state.askText = "";
     persist();
   } catch (e) {
@@ -1658,7 +1703,7 @@ async function runAssistant() {
   } finally {
     state.askBusy = false;
     render();
-    if (state.askNote) document.getElementById("settings")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (state.askNote && !follow) document.getElementById("settings")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 }
 
@@ -2021,6 +2066,22 @@ function bind() {
     state.askText = askText.value;
     const btn = document.getElementById("ask-go") as HTMLButtonElement | null;
     if (btn) btn.disabled = state.askBusy || !canAi() || !askText.value.trim();
+  };
+  const setupAi = document.getElementById("setup-ai");
+  if (setupAi) setupAi.onclick = () => {
+    state.askOpen = true;
+    render();
+    document.getElementById("ask-text")?.focus();
+  };
+  const askNew = document.getElementById("ask-new");
+  if (askNew) askNew.onclick = () => {
+    state.askThread = null;
+    state.askNote = null;
+    store.set("askThread", null);
+    state.screen = "home";
+    state.askOpen = true;
+    render();
+    document.getElementById("ask-text")?.focus();
   };
   const askGo = document.getElementById("ask-go");
   if (askGo) askGo.onclick = () => void runAssistant();

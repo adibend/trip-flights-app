@@ -560,3 +560,16 @@ html, body { overflow-x: clip; }
 }
 .acct-card, .fb-card, .update { position: relative; z-index: 2; }
 .topbar .brand { white-space: nowrap; }
+.ask-thread { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; max-height: 320px; overflow-y: auto; }
+.bubble { margin: 0; padding: 10px 14px; border-radius: 18px; max-width: 85%; white-space: pre-line; font-size: 15px; line-height: 1.45; }
+.bubble.user { align-self: flex-start; background: var(--accent); color: #fff; border-end-start-radius: 6px; }
+.bubble.ai { align-self: flex-end; background: var(--accent-soft); color: var(--text-primary); border-end-end-radius: 6px; }
+@media (prefers-color-scheme: dark) { .bubble.user { color: #0b1124; } }
+.ai-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: start; border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--text-primary); border-radius: 18px; padding: 14px 16px; margin-bottom: 14px; font-size: 16px; font-weight: 500; min-height: 52px; }
+.ai-row .ic { color: var(--accent); }
+.pending-note { display: flex; gap: 10px; align-items: flex-start; background: var(--gold-soft); color: var(--text-primary); border-radius: 14px; padding: 12px 14px; font-size: 15px; margin: 8px 0; }
+.date-wrap { position: relative; display: block; }
+.date-show { display: flex; align-items: center; min-height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-1); color: var(--text-primary); font-size: 16px; font-variant-numeric: tabular-nums; direction: ltr; justify-content: flex-end; }
+[dir="ltr"] .date-show { justify-content: flex-start; }
+.date-wrap input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.date-wrap:focus-within .date-show { outline: 2px solid var(--accent); outline-offset: 1px; }
