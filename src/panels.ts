@@ -15,6 +15,10 @@ export interface TripExtras {
   minScore: number;
   extras: Extras;
   track: boolean;
+  /** Email me when the price drops (checked on the server, 1–3 times a day); lang = the email's language. */
+  emailAlerts?: boolean;
+  emailPerDay?: number;
+  lang?: "he" | "en";
   snapshot: Snapshot | null;
   alerts: { time: string; alert: Alert }[];
 }

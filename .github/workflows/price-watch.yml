@@ -1,0 +1,60 @@
+# Price drop emails: three runs a day (07:41, 13:41, 19:41 Israel winter time); each trip is checked at the
+# runs its owner chose (1, 2 or 3 a day). Run it by hand from the Actions tab to test: slot "all" checks
+# every trip now, and "only" limits it to one email address.
+name: Price watch
+
+on:
+  schedule:
+    - cron: "41 5,11,17 * * *"
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: '"all" = check every watched trip now'
+        default: "all"
+      only:
+        description: "Only this email (empty = everyone)"
+        default: ""
+      dry:
+        description: "1 = check but send nothing"
+        default: "0"
+  push:
+    branches: [main]
+    paths: [".github/workflows/price-watch.yml", "scripts/price-watch.ts", "src/watch.ts"]
+
+# Shares the relay key with the search probe, so the two never run at once.
+concurrency:
+  group: relay-key
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RELAY_URL: https://trip-flights-ai.adibend.workers.dev
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      GMAIL_USER: ${{ secrets.GMAIL_USER }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+      # A push that changes the watch runs it for real, but only for the admin's own trips (a live test).
+      WATCH_SLOT: ${{ github.event.inputs.slot || (github.event_name == 'push' && 'all') || '' }}
+      WATCH_ONLY: ${{ github.event.inputs.only || (github.event_name == 'push' && secrets.GMAIL_USER) || '' }}
+      DRY_RUN: ${{ github.event.inputs.dry || '0' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: One-time relay key (a fresh secret every run)
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          key=$(openssl rand -hex 24)
+          echo "::add-mask::$key"
+          echo "RELAY_KEY=$key" >> "$GITHUB_ENV"
+          printf '%s' "$key" | npx --yes wrangler@4 secret put RELAY_TEST_KEY --name trip-flights-ai
+          sleep 20
+      - name: Check watched trips and email price drops
+        run: npx tsx scripts/price-watch.ts

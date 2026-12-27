@@ -573,3 +573,8 @@ html, body { overflow-x: clip; }
 [dir="ltr"] .date-show { justify-content: flex-start; }
 .date-wrap input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .date-wrap:focus-within .date-show { outline: 2px solid var(--accent); outline-offset: 1px; }
+#sec-email .toggle-row { border: 0; padding: 4px 0; background: none; }
+.em-times { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.em-times > span { font-weight: 600; }
+.em-times .seg.big { background: var(--surface-0); }
+.em-times .seg.big { grid-template-columns: repeat(3, 1fr); }

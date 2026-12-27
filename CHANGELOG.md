@@ -4,6 +4,12 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.4.0
+- Price drop emails, for the web app, iPhone and Android alike: on a trip's Price screen (or the last step of a new trip), "Email me when the price drops", checked once, twice or 3 times a day (around 07:40, 13:40 and 19:40 Israel time). The server checks and sends from the admin's Gmail; the first check sends a "now watching" email with the price, then only real drops do. No need to keep the phone on.
+- Each email is in the trip's language, says the cheapest price and what dropped, links back to the trip and says how to stop.
+- The admin's activity log shows every check and email under "Price alerts".
+- Tests: who is emailed and when (first check, no change, a drop, the whole trip dropping, 1/2/3 times a day, past trips), and the switch on the Price screen.
+
 ## v2.3.1
 - Plan with AI keeps the conversation: answering its questions continues with the same trip, the earlier messages and the details already filled in (and any edits made to the form), instead of starting a new trip from scratch. The exchange shows as a chat; "New trip with AI" starts over.
 - The AI helper is easy to find: open on the start screen, and a "Rather say it in words?" row at the top of the trip form.

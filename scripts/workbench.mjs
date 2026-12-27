@@ -721,6 +721,22 @@ await step("Everything is kept after closing and reopening the app", async () =>
   await page.locator("#sec-start").waitFor();
   expect((await tripCount()) === n && (await page.locator("[data-open]").count()) >= 2, "trips lost on reload");
 });
+await step("Price emails: switch on, 3 times a day, kept with the trip (sent by the server's price watch)", async () => {
+  await goTab("alerts");
+  await page.locator("#sec-email").waitFor();
+  if (await page.locator("#em-on").isDisabled()) {
+    expect(/Sign in/.test(await page.locator("#sec-email").innerText()), "no sign-in hint for emails");
+    await signInAs("cousin@example.com", "secret1");
+    await goTab("alerts");
+  }
+  if (!(await page.locator("#em-on").isChecked())) await page.locator("#sec-email label.toggle-row").click();
+  await page.locator('[data-em-n="3"]').click();
+  await page.getByText("Checked morning, midday and evening").waitFor();
+  const tr = await page.evaluate(() => window.__tf.trips().find((x) => x.id === window.__tf.active()));
+  expect(tr.emailAlerts === true && tr.emailPerDay === 3, `not saved with the trip: ${JSON.stringify(tr)}`);
+  await page.locator("#sec-email").screenshot({ path: `${OUT}/email-alerts.png` });
+  return "on, 3 a day";
+});
 await step("Guided tour: every step opens its screen and highlights its control", async () => {
   await goTab("home");
   await tap("#tour-start");

@@ -407,8 +407,8 @@ function tripScreen(): string {
       return hotelsPanel(stops, tr.x) + costPanel(currentBest(), stops, tr.x, people);
     }
     case "alerts":
-      if (currentBest() == null && !tr.history.length) return emptyState("alerts");
-      return trackingPanel(state.tracking, tr.x, firstFlightDate(), currentBest(), tr.lowest, isNative()) + legHistory() +
+      if (currentBest() == null && !tr.history.length) return emailCard() + emptyState("alerts");
+      return emailCard() + trackingPanel(state.tracking, tr.x, firstFlightDate(), currentBest(), tr.lowest, isNative()) + legHistory() +
         (tr.history.some((h) => h.best != null) ? `<section class="card"><h2>${t("history")}</h2>
     ${historyChart(tr.history, tr.lowest ?? Math.min(...tr.history.filter((h) => h.best != null).map((h) => h.best!)), (iso) => new Date(iso).toLocaleDateString(getLang() === "he" ? "he-IL" : "en-GB", { day: "2-digit", month: "2-digit" }))}
     <p class="muted small"><span class="ref-key"></span> ${t("record")}</p></section>` : "");
@@ -421,7 +421,7 @@ function tripScreen(): string {
 }
 
 // ---------------------------------------------------------------- start screen and new-trip wizard
-interface Wiz { step: 1 | 2 | 3; from: string; to: string; oneWay: boolean; depart: string; ret: string; flex: boolean; pax: number; direct: boolean; month: string; err: string }
+interface Wiz { step: 1 | 2 | 3; from: string; to: string; oneWay: boolean; depart: string; ret: string; flex: boolean; pax: number; direct: boolean; email: boolean; month: string; err: string }
 let wiz: Wiz | null = null;
 const POPULAR = ["London", "Rome", "Athens", "Budapest", "Barcelona", "Paris"];
 const isoAdd = (iso: string, days: number) => new Date(Date.parse(iso + "T12:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
@@ -458,7 +458,7 @@ function openWizard(to: string) {
   const last = planned().at(-1);
   const from = last?.kind === "simple" ? last.simple.from : "TLV";
   const start = isoAdd(todayIso(), 30);
-  wiz = { step: to ? 2 : 1, from, to, oneWay: false, depart: "", ret: "", flex: false, pax: last?.kind === "simple" ? last.simple.pax : 1, direct: true, month: start.slice(0, 7), err: "" };
+  wiz = { step: to ? 2 : 1, from, to, oneWay: false, depart: "", ret: "", flex: false, pax: last?.kind === "simple" ? last.simple.pax : 1, direct: true, email: !!state.profile, month: start.slice(0, 7), err: "" };
   state.screen = "wizard";
   state.startErr = "";
   render();
@@ -514,7 +514,8 @@ function wizardView(): string {
   } else {
     body = `${route}<h1 class="wiz-title">${t("wizWho")}</h1>
       <div class="stepper"><span>${t("wizTravellers")}</span><button id="pax-minus" aria-label="−" ${w.pax <= 1 ? "disabled" : ""}>${icon("minus", 22)}</button><b id="pax-n">${w.pax}</b><button id="pax-plus" aria-label="+" ${w.pax >= 9 ? "disabled" : ""}>${icon("plus", 22)}</button></div>
-      <label class="toggle-row"><input type="checkbox" id="wiz-direct" ${w.direct ? "checked" : ""}><span class="switch" aria-hidden="true"></span><span><b>${t("directOnly")}</b><small>${t("wizDirectHint")}</small></span></label>`;
+      <label class="toggle-row"><input type="checkbox" id="wiz-direct" ${w.direct ? "checked" : ""}><span class="switch" aria-hidden="true"></span><span><b>${t("directOnly")}</b><small>${t("wizDirectHint")}</small></span></label>
+      ${state.profile ? `<label class="toggle-row"><input type="checkbox" id="wiz-email" ${w.email ? "checked" : ""}><span class="switch" aria-hidden="true"></span><span><b>${t("emTitle")}</b><small>${t("emTo", { email: esc(state.profile.email) })} · ${t("emTwice")}</small></span></label>` : ""}`;
     next = t("wizFind");
   }
   return `<section class="wizard" id="sec-wizard">
@@ -557,6 +558,7 @@ function finishWizard() {
   tr.simpleSaved = null;
   tr.history = [];
   tr.lowest = null;
+  if (state.profile && w.email) tr.x = { ...tr.x, emailAlerts: true, emailPerDay: tr.x.emailPerDay ?? 2, lang: getLang() };
   if (!reuse) state.trips.push(tr);
   state.activeId = tr.id;
   wiz = null;
@@ -639,6 +641,8 @@ function bindStart() {
   }));
   const flex = document.getElementById("wiz-flex") as HTMLInputElement | null;
   if (flex) flex.onchange = () => { w.flex = flex.checked; };
+  const wEmail = document.getElementById("wiz-email") as HTMLInputElement | null;
+  if (wEmail) wEmail.onchange = () => { w.email = wEmail.checked; };
   const direct = document.getElementById("wiz-direct") as HTMLInputElement | null;
   if (direct) direct.onchange = () => { w.direct = direct.checked; };
   on("pax-minus", () => { w.pax = Math.max(1, w.pax - 1); render(); });
@@ -671,6 +675,22 @@ function emptyState(kind: "hotels" | "alerts"): string {
     <h2>${t(kind === "hotels" ? "emptyHotelsTitle" : "emptyPriceTitle")}</h2>
     <p>${t(kind === "hotels" ? "emptyHotelsText" : "emptyPriceText")}</p>
     <button class="primary big" data-go="flights">${t("emptyCta")} ${icon(getLang() === "he" ? "arrowLeft" : "arrowRight", 20)}</button>
+  </section>`;
+}
+
+/** Price-drop emails for this trip: checked on the server 1, 2 or 3 times a day, sent to the user's email. */
+function emailCard(): string {
+  const x = trip().x;
+  const p = state.profile;
+  const on = !!x.emailAlerts;
+  const n = x.emailPerDay ?? 2;
+  const gate = !p ? `<p class="muted small">${t("emSignIn")}</p><button class="link" data-open-account>${t("signIn")}</button>`
+    : p.status === "blocked" ? `<p class="error">${t("acctBlocked")}</p>`
+    : p.status !== "active" && !isAdmin() ? `<p class="pending-note">${icon("bell", 18)}<span>${t("emPending")}</span></p>` : "";
+  return `<section class="card" id="sec-email">
+    <label class="toggle-row"><input type="checkbox" id="em-on" ${on ? "checked" : ""} ${p ? "" : "disabled"}><span class="switch" aria-hidden="true"></span><span><b>${t("emTitle")}</b><small>${p ? t("emTo", { email: esc(p.email) }) : t("emHint")}</small></span></label>
+    ${on ? `<div class="em-times"><span>${t("emHowOften")}</span><div class="seg big">${[1, 2, 3].map((k) => `<button data-em-n="${k}" class="${k === n ? "on" : ""}">${t(k === 1 ? "emOnce" : k === 2 ? "emTwice" : "emThrice")}</button>`).join("")}</div><p class="muted small">${t(n === 1 ? "emWhen1" : n === 2 ? "emWhen2" : "emWhen3")}</p></div>` : ""}
+    ${gate}
   </section>`;
 }
 
@@ -1450,7 +1470,7 @@ function adminView(): string {
 /** The activity log: newest first, filtered by kind. */
 function activityCard(): string {
   const a = state.admin;
-  const kinds: (LogKind | "all")[] = ["all", "feedback", "signin", "search", "ai", "error", "admin"];
+  const kinds: (LogKind | "all")[] = ["all", "feedback", "alert", "signin", "search", "ai", "error", "admin"];
   const list = a.logs.filter((l) => a.logKind === "all" || l.kind === a.logKind);
   return `<section class="card admin" id="sec-activity">
     <h2>${t("adminActivity")}</h2>
@@ -2067,6 +2087,23 @@ function bind() {
     const btn = document.getElementById("ask-go") as HTMLButtonElement | null;
     if (btn) btn.disabled = state.askBusy || !canAi() || !askText.value.trim();
   };
+  const emOn = document.getElementById("em-on") as HTMLInputElement | null;
+  if (emOn) emOn.onchange = () => {
+    const x = trip().x;
+    x.emailAlerts = emOn.checked;
+    x.emailPerDay = x.emailPerDay ?? 2;
+    x.lang = getLang();
+    logEvent("alert", `${emOn.checked ? "Email alerts on" : "Email alerts off"}: ${trip().name || trip().id} (${x.emailPerDay} a day)`);
+    persist();
+    render();
+  };
+  document.querySelectorAll<HTMLButtonElement>("[data-em-n]").forEach((b) => (b.onclick = () => {
+    const x = trip().x;
+    x.emailPerDay = Number(b.dataset.emN);
+    x.lang = getLang();
+    persist();
+    render();
+  }));
   const setupAi = document.getElementById("setup-ai");
   if (setupAi) setupAi.onclick = () => {
     state.askOpen = true;
@@ -2516,7 +2553,7 @@ render();
 if (!isNative() && !workbench() && !store.get<boolean>("tourSeen", false)) showTourStep(0);
 // Workbench test hooks (scripts/workbench.mjs only): how many trips there are and which one is open.
 if (workbench()) (window as unknown as { __tf: unknown }).__tf = {
-  trips: () => state.trips.map((x) => ({ id: x.id, name: x.name, to: x.simple.to })),
+  trips: () => state.trips.map((x) => ({ id: x.id, name: x.name, to: x.simple.to, emailAlerts: x.x.emailAlerts, emailPerDay: x.x.emailPerDay })),
   active: () => state.activeId,
   open: () => { state.screen = "trip"; state.tab = "flights"; render(); },
 };

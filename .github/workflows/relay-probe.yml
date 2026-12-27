@@ -13,7 +13,7 @@ on:
     paths: [".github/workflows/relay-probe.yml", "tests/relay-probe.test.ts", "src/relay-http.ts", "worker/ai.js"]
 
 concurrency:
-  group: relay-probe
+  group: relay-key
   cancel-in-progress: false
 
 permissions:
