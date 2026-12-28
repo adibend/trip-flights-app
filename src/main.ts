@@ -22,7 +22,7 @@ import { relayHttp } from "./relay-http";
 import { TOUR, highlight, tourCard } from "./tour";
 import { icon, type IconName } from "./icons";
 import { draftTrip } from "./assistant";
-import { BUNDLED, ageDays, bagsContext, bagsPrompt, groundedText, newer, planTrip, type BagData, type BagPeople } from "./bags";
+import { BUNDLED, ageDays, bagsContext, bagsPrompt, groundedText, newer, planHoliday, type BagData, type HolidayLeg, type Traveller, type UnitPlan } from "./bags";
 import { AiError, askModel, proxyConfig, suggestHubs, type AiConfig, type AiRun } from "./ai";
 import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, FakeCloud, authMessage, today as todayIso, type Cloud, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Profile } from "./cloud";
 import { DEFAULT_RULES, DEFAULT_SOURCES, type Rules, type Sources } from "./search";
@@ -693,51 +693,94 @@ function emptyState(kind: "hotels" | "alerts"): string {
 }
 
 // ---------------------------------------------------------------- bags
-/** The flights the bags are planned for: the trip's cheapest option, one airline per flight. */
-function bagLegs(): { label: string; airline: string; date: string }[] {
+const ALL = "*"; // the one group of a plain trip
+
+/** Every flight of the holiday with the groups on it: a plain trip's cheapest option, or the
+ * best plan of a trip with a meeting city (each group's own flights and the shared ones). */
+function bagLegs(): HolidayLeg[] {
   const tr = trip();
-  if (tr.kind !== "simple" || !tr.simpleSaved) return [];
-  const c = threeChoices(tr.simpleSaved.outbound, tr.simpleSaved.inbound, tr.simple.oneWay)[0]?.combo;
-  if (!c) return [];
-  const leg = (o: Offer, label: string) => ({ label, airline: o.airlines[0] ?? "?", date: o.depDate });
-  return [leg(c.out, t("outbound")), ...(c.back ? [leg(c.back, t("inbound"))] : [])];
+  if (tr.kind === "simple") {
+    if (!tr.simpleSaved) return [];
+    const c = threeChoices(tr.simpleSaved.outbound, tr.simpleSaved.inbound, tr.simple.oneWay)[0]?.combo;
+    if (!c) return [];
+    const leg = (o: Offer, label: string): HolidayLeg => ({ label: `${label}: ${places(o.from)}${arrow()}${places(o.to)}`, airline: o.airlines[0] ?? "?", date: o.depDate, groups: [ALL] });
+    return [leg(c.out, t("outbound")), ...(c.back ? [leg(c.back, t("inbound"))] : [])];
+  }
+  const p = bestPlan();
+  if (!p) return [];
+  return p.legs.filter((l) => l.offer).map((l) => ({ label: legName(l), airline: l.offer!.airlines[0] ?? "?", date: l.offer!.depDate, groups: l.groups }));
 }
 
-function bagPeople(): BagPeople {
+/** The travellers, group by group, with their luggage (kept with the trip). */
+function bagTravellers(): { list: Traveller[]; share: boolean; names: string[] } {
   const tr = trip();
-  const n = tr.kind === "simple" ? tr.simple.pax : totalPax(tr.multi);
+  const groups = tr.kind === "simple" ? [{ name: ALL, n: tr.simple.pax }] : tr.multi.groups.map((g) => ({ name: g.name, n: paxOf(g) }));
   const b = tr.x.bags;
-  const kg = Array.from({ length: n }, (_, i) => b?.kg[i] ?? 20);
-  return { kg, trolley: kg.map((_, i) => b?.trolley[i] ?? false), share: b?.share ?? true };
+  const list: Traveller[] = [];
+  for (const g of groups) for (let i = 0; i < g.n; i++) {
+    const k = list.length;
+    list.push({ group: g.name, kg: b?.kg[k] ?? 20, trolley: b?.trolley[k] ?? false });
+  }
+  return { list, share: b?.share ?? true, names: groups.map((g) => g.name) };
 }
+/** Plans are recomputed on every screen draw; keep the last few. */
+const holidayCache = new Map<string, ReturnType<typeof planHoliday>>();
+function holiday(legs: HolidayLeg[], list: Traveller[], share: boolean) {
+  const key = JSON.stringify([legs, list, share, state.bagData.version]);
+  let p = holidayCache.get(key);
+  if (!p) {
+    p = planHoliday(state.bagData, legs, list, share);
+    if (holidayCache.size > 20) holidayCache.clear();
+    holidayCache.set(key, p);
+  }
+  return p;
+}
+const groupLabel = (g: string) => (g === ALL ? t("bagsEveryone") : g);
+const unitLabel = (u: UnitPlan, share: boolean) => (share ? groupLabel(u.group) : `${u.group === ALL ? "" : u.group + " · "}${t("bagsPerson", { n: Number(u.name.split(" · ").pop()) })}`);
 
 const range = (min: number, max: number | null) => (max == null ? t("bagsFrom", { min: usd(min) }) : Math.round(min) === Math.round(max) ? usd(min) : `${usd(min)}–${usd(max)}`);
+const kgList = (bags: number[]) => {
+  const n = new Map<number, number>();
+  for (const k of bags) n.set(k, (n.get(k) ?? 0) + 1);
+  return [...n].map(([k, c]) => (c > 1 ? `${c} × ${k} ${t("kg")}` : `${k} ${t("kg")}`)).join(" + ");
+};
 
 function bagsView(): string {
   const tr = trip();
-  if (tr.kind !== "simple") return `<section class="empty" id="sec-empty"><div class="empty-art"><div class="empty-disc">${icon("bag", 52)}</div></div><h2>${t("bagsTitle")}</h2><p>${t("bagsGroupSoon")}</p></section>`;
   const legs = bagLegs();
   if (!legs.length) return `<section class="empty" id="sec-empty">
     <div class="empty-art"><div class="empty-disc">${icon("bag", 52)}</div><span class="empty-badge">${icon("plane", 22)}</span></div>
-    <h2>${t("bagsTitle")}</h2><p>${t("bagsEmpty")}</p>
+    <h2>${t("bagsTitle")}</h2><p>${t(tr.kind === "simple" ? "bagsEmpty" : "bagsEmptyGroup")}</p>
     <button class="primary big" data-go="flights">${t("emptyCta")} ${icon(getLang() === "he" ? "arrowLeft" : "arrowRight", 20)}</button></section>`;
-  const people = bagPeople();
+  const { list, share, names } = bagTravellers();
   const lang = getLang();
-  const plan = planTrip(state.bagData, legs, people);
-  const own = people.share && people.kg.length > 1 ? planTrip(state.bagData, legs, { ...people, share: false }) : null;
-  const saving = own && !own.tooHeavy.length && !plan.tooHeavy.length ? own.est - plan.est : 0;
+  const plan = holiday(legs, list, share);
+  const alone = share && list.length > 1 ? holiday(legs, list, false) : null;
+  const saving = alone && !alone.tooHeavy.length && !plan.tooHeavy.length ? alone.est - plan.est : 0;
+  let k = -1;
   const who = `<section class="card" id="sec-bags-who"><h2>${t("bagsWho")}</h2><p class="muted small">${t("bagsWhoHint")}</p>
-    ${people.kg.map((k, i) => `<div class="bag-row"><span class="bag-name">${t("bagsPerson", { n: i + 1 })}</span>
-      <label class="bag-kg"><input type="number" inputmode="numeric" min="0" max="96" step="1" data-bag-kg="${i}" value="${k}" aria-label="${esc(t("bagsKgOf", { n: i + 1 }))}"><span>${t("kg")}</span></label>
-      <label class="bag-tr"><input type="checkbox" data-bag-trolley="${i}" ${people.trolley[i] ? "checked" : ""}> ${t("bagsTrolley")}</label></div>`).join("")}
-    ${people.kg.length > 1 ? `<label class="toggle-row"><input type="checkbox" id="bag-share" ${people.share ? "checked" : ""}><span class="switch" aria-hidden="true"></span><span><b>${t("bagsShare")}</b><small>${t("bagsShareHint")}</small></span></label>` : ""}</section>`;
-  const legCards = plan.legs.map((l, i) => {
+    ${names.map((g) => `${names.length > 1 ? `<h3 class="sub-h">${esc(groupLabel(g))}</h3>` : ""}${list.filter((x) => x.group === g).map((x, i) => {
+      k++;
+      return `<div class="bag-row"><span class="bag-name">${t("bagsPerson", { n: i + 1 })}</span>
+      <label class="bag-kg"><input type="number" inputmode="numeric" min="0" max="96" step="1" data-bag-kg="${k}" value="${x.kg}" aria-label="${esc(groupLabel(g))} ${esc(t("bagsKgOf", { n: i + 1 }))}"><span>${t("kg")}</span></label>
+      <label class="bag-tr"><input type="checkbox" data-bag-trolley="${k}" ${x.trolley ? "checked" : ""}> ${t("bagsTrolley")}</label></div>`;
+    }).join("")}`).join("")}
+    ${list.length > 1 ? `<label class="toggle-row"><input type="checkbox" id="bag-share" ${share ? "checked" : ""}><span class="switch" aria-hidden="true"></span><span><b>${t("bagsShare")}</b><small>${t(names.length > 1 ? "bagsShareGroups" : "bagsShareHint")}</small></span></label>` : ""}</section>`;
+  // What to take: the suitcases of each group (or each traveller).
+  const take = `<section class="card" id="sec-bags-take"><h2>${t("bagsTake")}</h2>
+    ${plan.units.map((u) => `<div class="take-row"><div><b>${esc(unitLabel(u, share))}</b><small class="muted">${t("bagsLuggage", { kg: u.kg })}</small></div>
+      <div class="take-bags">${!u.ok ? `<span class="error">${t("bagsTooHeavyUnit", { cap: u.cap })}</span>` : u.bags.length ? `<b>${t("bagsSuitcases", { n: u.bags.length })}</b><span>${kgList(u.bags)}</span>` : `<span class="muted">${t("bagsNone")}</span>`}</div></div>
+      ${u.capBy ? `<p class="muted small bag-cap">${icon("check", 14)} ${t("bagsCap", { kg: u.cap, airline: esc(u.capBy) })}</p>` : ""}`).join("")}
+    <div class="bag-total"><span>${t("bagsTotal")}</span><b>≈ ${usd(plan.est)}</b><small>${t("bagsRange", { r: range(plan.min, plan.max) })}</small></div>
+    ${saving > 0.5 ? `<p class="bag-save">${icon("star", 16)} ${t("bagsSaving", { usd: usd(saving) })}</p>` : ""}
+    ${plan.unknown.length ? `<p class="muted small">${t("bagsTotalPartial")}</p>` : ""}</section>`;
+  // What to buy on each flight.
+  const legCards = plan.legs.map((l) => {
     const p = l.policy;
-    const head = `<h3 class="sub-h">${esc(legs[i].label)} · ${esc(p?.name ?? l.airline)} <small class="muted">${shortDate(legs[i].date)}</small></h3>`;
-    if (!p) return `<div class="bag-leg">${head}<p class="muted">${t("bagsUnknown", { airline: esc(l.airline) })}</p></div>`;
-    if (plan.tooHeavy.includes(p.name)) return `<div class="bag-leg">${head}<p class="error">${t("bagsTooHeavy", { airline: esc(p.name) })}</p></div>`;
+    const head = `<h3 class="sub-h">${esc(l.leg.label)} <small class="muted">${esc(p?.name ?? l.leg.airline)} · ${shortDate(l.leg.date)}</small></h3>`;
+    if (!p) return `<div class="bag-leg">${head}<p class="muted">${t("bagsUnknown", { airline: esc(l.leg.airline) })}</p></div>`;
     const age = ageDays(p, todayIso());
-    const rows = (people.share ? l.perPax.filter((o) => o.bags.length) : l.perPax).map((o, j) => `<li><span>${people.share ? t("bagsBuy", { n: j + 1 }) : t("bagsPerson", { n: j + 1 })}</span><b>${o.bags.length ? o.bags.map((k) => `${k} ${t("kg")}`).join(" + ") : t("bagsNone")}</b><span class="price">${o.bags.length ? range(o.min, o.max) : ""}</span></li>`).join("");
+    const rows = l.buys.filter((b) => b.options.length).map((b) => `<li><span>${esc(unitLabel(plan.units.find((u) => u.name === b.unit)!, share))}</span><b>${b.options.map((o) => kgList(o.bags)).join(" + ")}</b><span class="price">${range(b.min, b.max)}</span></li>`).join("");
     const trolley = l.trolleys && p.trolley ? `<li><span>${esc(p.trolley[lang])} × ${l.trolleys}</span><b></b><span class="price">${range(l.trolleyRange?.min ?? 0, l.trolleyRange?.max ?? null)}</span></li>` : "";
     return `<div class="bag-leg">${head}
       <ul class="bag-list">${rows || `<li><span>${t("bagsNone")}</span><b></b><span class="price"></span></li>`}${trolley}</ul>
@@ -748,33 +791,29 @@ function bagsView(): string {
       <p class="bag-src small">${p.dynamic ? `<span class="tag">${t("bagsDynamic")}</span>` : ""}${age > 30 ? `<span class="tag warn">${t("bagsOld")}</span>` : ""}${p.status !== "reviewed" ? `<span class="tag">${t(p.status === "press" ? "bagsPress" : "bagsSecondary")}</span>` : ""}
         <a href="#" data-url="${esc(p.priceSource ?? p.source)}">${t("bagsSource")}</a> · ${t("bagsChecked", { date: shortDate(p.checkedAt) })}</p></div>`;
   }).join("");
-  const total = `<div class="bag-total"><span>${t("bagsTotal")}</span><b>≈ ${usd(plan.est)}</b><small>${t("bagsRange", { r: range(plan.min, plan.max) })}</small></div>
-    ${saving > 0.5 ? `<p class="bag-save">${icon("star", 16)} ${t("bagsSaving", { usd: usd(saving) })}</p>` : ""}
-    ${plan.unknown.length ? `<p class="muted small">${t("bagsTotalPartial")}</p>` : ""}`;
-  const key = JSON.stringify([tr.id, legs, people, state.bagData.version]);
+  const key = JSON.stringify([tr.id, legs, list, share, state.bagData.version]);
   const ai = state.bagAi && state.bagAi.key === key ? state.bagAi : null;
   const aiCard = `<section class="card" id="sec-bags-ai">
     ${ai?.text ? `<div class="bubble">${icon("spark", 18)}<p>${esc(ai.text)}</p></div>` : ""}
     ${ai?.error ? `<p class="error">${esc(ai.error)}</p>` : ""}
     ${canAi() ? `<button class="ghost" id="bags-ai" ${ai?.busy ? "disabled" : ""}>${icon("spark", 16)} ${ai?.busy ? t("bagsAiBusy") : t("bagsAi")}</button>` : `<p class="muted small">${t("bagsAiLocked")}</p>`}
     <p class="muted small">${t("bagsFinal")}</p></section>`;
-  return who + `<section class="card" id="sec-bags"><h2>${t("bagsBest")}</h2>${total}${legCards}</section>` + aiCard;
+  return who + take + `<section class="card" id="sec-bags"><h2>${t("bagsPerFlight")}</h2>${legCards}</section>` + aiCard;
 }
 
 async function explainBags() {
   const tr = trip();
-  const legs = bagLegs(), people = bagPeople();
-  const key = JSON.stringify([tr.id, legs, people, state.bagData.version]);
+  const legs = bagLegs(), { list, share } = bagTravellers();
+  const key = JSON.stringify([tr.id, legs, list, share, state.bagData.version]);
   state.bagAi = { tripId: tr.id, key, busy: true, text: "", error: "" };
   render();
   try {
-    const plan = planTrip(state.bagData, legs, people);
-    const ctx = bagsContext(state.bagData, plan, people, getLang());
+    const ctx = bagsContext(holiday(legs, list, share), getLang());
     const { system, user } = bagsPrompt(ctx, getLang());
     const answer = await askModel(nativeHttp, await aiConfig(), system, user);
     const text = groundedText(answer, ctx);
     state.bagAi = { ...state.bagAi, busy: false, text: text ?? "", error: text ? "" : t("bagsAiUngrounded") };
-    logEvent("ai", `Bags explained${text ? "" : " (answer not shown: numbers not in the data)"}: ${legs.map((l) => l.airline).join(" / ")}`);
+    logEvent("ai", `Bags explained${text ? "" : " (answer not shown: numbers not in the data)"}: ${[...new Set(legs.map((l) => l.airline))].join(" / ")}`);
   } catch (e) {
     state.bagAi = { ...state.bagAi!, busy: false, error: t(("aiErr_" + (e instanceof AiError ? e.kind : "http")) as "aiErr_http", { detail: e instanceof Error ? e.message.slice(0, 120) : String(e), n: e instanceof AiError ? e.detail : "" }) };
   }
@@ -783,8 +822,9 @@ async function explainBags() {
 
 function bindBags() {
   const tr = trip();
-  const save = (f: (b: BagPeople) => BagPeople) => {
-    tr.x = { ...tr.x, bags: f(bagPeople()) };
+  const save = (f: (b: { kg: number[]; trolley: boolean[]; share: boolean }) => { kg: number[]; trolley: boolean[]; share: boolean }) => {
+    const { list, share } = bagTravellers();
+    tr.x = { ...tr.x, bags: f({ kg: list.map((x) => x.kg), trolley: list.map((x) => x.trolley), share }) };
     persist();
     render();
   };

@@ -4,6 +4,12 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.7.0
+- Bags for the whole holiday, not flight by flight: a suitcase flies on every flight of whoever carries it, so the app now chooses the suitcases themselves (how many, how heavy) so that every flight takes them, at the lowest total for the whole holiday. A 26 kg suitcase is ruled out when one of the flights is Ryanair (23 kg at most), and the screen says which airline sets the limit.
+- Trips with a meeting city: travellers are entered group by group; each group packs together, and different groups never share a suitcase, even on the flights they share. Every flight of the best plan shows what each group buys on it.
+- "Suitcases to take" per group, then "What to buy on each flight", the holiday total, and the saving against a separate suitcase per traveller.
+- Tests: the holiday plan against a brute-force search of every suitcase set and every way to hand the suitcases out on every flight; the same suitcases on every flight; groups on shared flights; the workbench with the couple-via-London + family trip.
+
 ## v2.6.0
 - New Bags tab: enter how many kg each traveller takes (and who wants a cabin trolley), and the app works out the cheapest way to buy the bags on each flight of the trip, by each airline's rules: weight tiers, bags per traveller, one-per-booking bags, extra weight, bag packs. "Share bags" lets the family pack together (one 32 kg bag is often cheaper than two 20 kg ones) and says how much it saves.
 - Every price shows its source and the date it was checked; low-cost prices (Wizz Air, Ryanair, easyJet) are dynamic, so they show as a range with an estimate. Airlines with no data are named, never guessed; too much luggage for an airline's limits is said.

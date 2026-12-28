@@ -86,7 +86,7 @@
       "currency": "EUR",
       "dynamic": true,
       "source": "https://help.ryanair.com/hc/en-rs/categories/12489112419089",
-      "priceSource": "https://www.moneyguideireland.com/ryanair-increased-baggage-allowance-of-20kg.html",
+      "priceSource": "https://www.ryanair.com/content/ryanair/gb/en/useful-info/help-centre/fees.tab-content.html",
       "checkedAt": "2026-12-28",
       "status": "reviewed",
       "free": {
@@ -104,7 +104,7 @@
         {
           "kg": 10,
           "min": 10.49,
-          "max": null
+          "max": 44.99
         },
         {
           "kg": 20,
@@ -122,11 +122,13 @@
       "notes": {
         "en": [
           "The 23 kg bag: one per booking, only when booking.",
-          "Ryanair quotes the same number in € or £."
+          "Ryanair quotes the same number in € or £.",
+          "The 23 kg bag's highest price isn't published; it is estimated as at least the 20 kg bag's."
         ],
         "he": [
           "מזוודת 23 ק״ג: אחת להזמנה, ורק בזמן ההזמנה.",
-          "ריינאייר מציגה את אותו מספר ביורו או בליש״ט."
+          "ריינאייר מציגה את אותו מספר ביורו או בליש״ט.",
+          "המחיר הגבוה של מזוודת 23 ק״ג לא מפורסם; הוא מוערך לפחות כמו של מזוודת 20 ק״ג."
         ]
       }
     },

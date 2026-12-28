@@ -607,3 +607,8 @@ html, body { overflow-x: clip; }
 .bag-src { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--text-secondary, #6b7280); }
 .bag-src .tag { border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
 .bag-src .tag.warn { border-color: #e3b341; }
+.take-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.take-row:first-of-type { border-top: 0; }
+.take-row > div { display: flex; flex-direction: column; gap: 2px; }
+.take-bags { text-align: end; align-items: flex-end; }
+.bag-cap { margin: -4px 0 6px; }

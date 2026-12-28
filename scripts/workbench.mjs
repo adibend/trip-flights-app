@@ -173,8 +173,8 @@ await ctx.route("**/*", async (route) => {
     } else if (/luggage plan/.test(body.messages[0].content)) {
       // Bags explanation: uses only numbers from the rows it was given (the app checks that).
       const ctx = JSON.parse(body.messages[1].content);
-      const p = ctx.computedPlan[0];
-      content = JSON.stringify({ text: `On ${p.airline} buy ${p.perTraveller.filter((b) => b.length).map((b) => b.join("+") + " kg").join(", ")}: about $${ctx.totalUsd.estimate} for the trip. Buy the bags when you book.` });
+      const u = ctx.suitcases[0];
+      content = JSON.stringify({ text: `Take ${u.suitcasesKg.join(" + ")} kg suitcases; on ${ctx.flights[0].airline} that is the cheapest way: about $${ctx.totalUsd.estimate} for the holiday. Buy the bags when you book.` });
     } else {
       content = JSON.stringify({ note: "Sibiu and Iasi have nonstop Wizz flights from Tel Aviv and London.", suggestions: [
         { code: "SBZ", city: "Sibiu", why: "Wizz flies TLV-SBZ and LTN-SBZ; 2.5 hours by road or a short hop to Cluj" },
@@ -362,9 +362,11 @@ await step("Bags: luggage per traveller, the cheapest way per flight, sharing, s
   const total = async () => money(await page.locator(".bag-total b").innerText());
   const shared = await total();
   const t1 = await page.locator("#sec-bags").innerText();
+  expect(/Suitcases to take/.test(await page.locator("#sec-bags-take").innerText()), "no 'Suitcases to take'");
   expect(/≈ \$/.test(await page.locator(".bag-total").innerText()), "no total");
-  const airline = (t1.match(/Outbound · ([^\n]+?)\s/) || [])[1] || "?";
-  if (/Wizz/.test(t1)) expect(/32 kg/.test(t1) && /Sharing bags saves/.test(t1), "Wizz: sharing one 32 kg bag isn't offered");
+  const take = await page.locator("#sec-bags-take").innerText();
+  const airline = /Wizz Air/.test(t1) ? "Wizz Air" : "?";
+  if (airline === "Wizz Air") expect(/32 kg/.test(take) && /saved/.test(take), `Wizz: sharing one 32 kg suitcase isn't offered\n${take}`);
   expect((await page.locator("#sec-bags a[data-url]").count()) >= 1, "no source link");
   await page.locator("#bag-share").evaluate((e) => e.click());
   await page.waitForTimeout(150);
@@ -372,6 +374,7 @@ await step("Bags: luggage per traveller, the cheapest way per flight, sharing, s
   expect(own >= shared, `each his own bags ($${own}) cost less than sharing ($${shared})`);
   await page.locator("#bag-share").evaluate((e) => e.click());
   expect(calls.bags >= 1, "the server copy of the rules was never read");
+  await page.locator("#sec-bags-take").screenshot({ path: `${OUT}/bags-take.png` });
   await page.locator("#sec-bags").screenshot({ path: `${OUT}/bags.png` });
   await page.locator("#sec-bags-who").screenshot({ path: `${OUT}/bags-who.png` });
   return `${airline}: 15+15+0 kg shared ≈ $${shared}, each his own ≈ $${own}`;
@@ -461,6 +464,24 @@ await step("Sample trip loads (couple via London + family) and searches", async 
   const missing = need.filter((n) => !flights.some((f) => f.startsWith(n) && /\bdirect\b/.test(f) && /\$[\d,]+/.test(f)));
   expect(!missing.length, `Bucharest option is missing nonstop legs: ${missing.join(", ")}\n${ot}`);
   return `${legs} legs, all nonstop; Bucharest option: TLV→London, London→Bucharest, TLV→Bucharest, Bucharest→Cluj, Cluj→TLV`;
+});
+await step("Bags for a holiday with groups: suitcases per group for all its flights, the shared flights too", async () => {
+  await goTab("bags");
+  await page.locator("#sec-bags-who").waitFor();
+  const who = await page.locator("#sec-bags-who").innerText();
+  expect(/Couple/.test(who) && /Family/.test(who), "travellers aren't listed by group");
+  const units = await page.locator("#sec-bags-take .take-row").count();
+  expect(units === 2, `expected suitcases for 2 groups, got ${units}`);
+  const legs = await page.locator("#sec-bags .bag-leg").count();
+  expect(legs >= 5, `expected every flight of the plan (5), got ${legs}`);
+  const everyone = page.locator("#sec-bags .bag-leg", { hasText: "Everyone" }).first();
+  const rows = await everyone.locator(".bag-list li").allInnerTexts();
+  expect(rows.some((r) => /Couple/.test(r)) && rows.some((r) => /Family/.test(r)), `a shared flight doesn't buy for each group separately: ${rows.join(" | ")}`);
+  const couple = page.locator("#sec-bags .bag-leg", { hasText: "Couple: Tel Aviv" }).first();
+  expect(!/Family/.test(await couple.innerText()), "the family buys bags on the couple's own flight");
+  await page.locator("#sec-bags-take").screenshot({ path: `${OUT}/bags-group-take.png` });
+  await page.locator("#sec-bags").screenshot({ path: `${OUT}/bags-group.png` });
+  return `${units} groups, ${legs} flights; total ${await page.locator(".bag-total b").innerText()}`;
 });
 await step("Group trip: route map, alternatives and rejected cities", async () => {
   await goTab("flights"); await openMore();
