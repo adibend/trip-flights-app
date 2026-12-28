@@ -3,7 +3,7 @@
 // One request = one try: POST /run {site, how, from, to, out, back} with the x-probe-key header.
 //   how = "fetch"   plain request from the server, no browser (baseline)
 //         "browser" a browser with its default settings
-//         "stealth" a browser that looks like an ordinary Chrome in Israel (no images/fonts, Hebrew locale)
+//         "stealth" a browser that looks like an ordinary Chrome (real user agent, Hebrew first, no images/fonts)
 import puppeteer from "@cloudflare/puppeteer";
 
 const UA =
@@ -17,15 +17,16 @@ const ymd = (d) => d.replaceAll("-", "").slice(2); // 2027-02-26 → 270226
 function url(site, how, q) {
   const il = how === "stealth";
   if (site === "kayak")
-    return `https://www.${il ? "kayak.co.il" : "kayak.com"}/flights/${q.from}-${q.to}/${q.out}/${q.back}?sort=price_a`;
+    return `https://www.kayak.com/flights/${q.from}-${q.to}/${q.out}/${q.back}?sort=price_a`;
   if (site === "sky")
     return `https://www.${il ? "skyscanner.co.il" : "skyscanner.net"}/transport/flights/${q.from.toLowerCase()}/${q.skyTo}/${ymd(q.out)}/${ymd(q.back)}/?adultsv2=1&cabinclass=economy`;
   if (site === "google")
-    return `https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights from ${q.from} to ${q.to} on ${q.out} through ${q.back}`)}&hl=${il ? "iw" : "en"}&curr=USD`;
+    return `https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights from ${q.from} to ${q.to} on ${q.out} through ${q.back}`)}&hl=en&gl=il&curr=USD`;
   throw new Error("unknown site");
 }
 
 function prices(text) {
+  text = text.replace(/[\u200e\u200f\u202a-\u202e\u00a0]/g, " ");
   const nums = (text.match(PRICE) || [])
     .map((p) => Number(p.replace(/[^\d.,]/g, "").replace(/,/g, "")))
     .filter((n) => n >= 20 && n < 50000);
