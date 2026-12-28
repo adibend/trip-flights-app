@@ -56,8 +56,14 @@ async function rescue(email: string, name: string, lang: "he" | "en", trip: Watc
   // 1. "I noticed": sent first, so the person knows someone is on it.
   await send(noticeMail(email, name, trip, lang, APP_URL));
   // 2. The same trip, searched again with everything the app does now (stops, airports nearby).
-  const r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, { blocked() {}, failed() {} }, { fallback: true });
-  const found = whatWeFound(trip, r);
+  let r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, { blocked() {}, failed() {} }, { fallback: true });
+  let found = whatWeFound(trip, r);
+  // A source that refused the server may answer a little later: try twice more before writing back.
+  for (let i = 0; i < 2 && found.kind === "nothing" && r.simpleSaved?.fallback?.refused?.length; i++) {
+    await new Promise((res) => setTimeout(res, 45_000));
+    r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, { blocked() {}, failed() {} }, { fallback: true });
+    found = whatWeFound(trip, r);
+  }
   // 3. What was found.
   const m = fixMail(email, name, trip, found, lang, APP_URL);
   await send(m);

@@ -121,6 +121,8 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
         }
       }
     }
+    // Refused on every try: say so, so an empty result isn't mistaken for "no flights".
+    ev.failed(NAMES[src], "refused the request three times");
     return [];
   };
 
