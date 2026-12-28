@@ -796,6 +796,24 @@ await step("No direct flights: says so, offers the flights with a stop and airpo
   expect(/1 stops?/.test(await opts.innerText()), "no flight with a stop after 'Show flights with a stop'");
   return "Basel: none direct → 'with one stop from $…' and Zurich/Strasbourg nearby; one tap shows the flights via Vienna";
 });
+await step("Every search without a price still answers: Google refusing, flights with a stop off", async () => {
+  // Same Basel trip, back to direct only, with Google refusing: the screen must still say something useful.
+  await openSetup();
+  await page.locator("#r-direct").check();
+  await save();
+  googleBlocked = true;
+  await search(/Search finished|No direct flights|We couldn't check|No flights to/);
+  googleBlocked = false;
+  const card = page.locator("#sec-nodirect");
+  await card.waitFor({ timeout: 120000 });
+  const t = await card.innerText();
+  expect(!/No flights found for these dates/.test(await page.locator("body").innerText()), "a bare 'No flights found'");
+  const offers = (await card.locator("#fb-stops, [data-near]").count()) > 0;
+  const note = (await card.locator("#fb-note").count()) > 0;
+  expect(offers || note, "the card has neither alternatives nor an explanation");
+  expect(/Compare:/.test(t), "no links to check the sites by hand");
+  return offers ? "alternatives offered (Wizz still answered)" : "explains that Google didn't answer, with Search again";
+});
 await step("No JavaScript errors", async () => { expect(!errors.length, errors.join(" | ")); });
 
 await page.screenshot({ path: `${OUT}/final.png`, fullPage: true });

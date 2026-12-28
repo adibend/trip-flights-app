@@ -54,7 +54,7 @@ found=""
 while [ $(( $(date +%s) - start )) -lt 420 ]; do
   sleep 10
   dump ui-search.xml
-  if grep -q "Search finished\|No flights found\|No complete itinerary" "$OUT/ui-search.xml"; then found=1; break; fi
+  if grep -q "Search finished\|No flights found\|No complete itinerary\|No direct flights\|We couldn.t check\|see the options at the top" "$OUT/ui-search.xml"; then found=1; break; fi
 done
 elapsed=$(( $(date +%s) - start ))
 python3 - "$OUT/ui-search.xml" > "$OUT/search-log.txt" <<'PY'

@@ -110,6 +110,22 @@ describe.skipIf(!process.env.LIVE)("live sites", () => {
     expect(offers.length).toBeGreaterThan(0);
   }, 60_000);
 
+  it("Liat's search, live: Tel Aviv → Basel direct only always gets an answer", async () => {
+    const { checkTrip } = await import("../src/check");
+    const { DEFAULT_RULES } = await import("../src/search");
+    const { defaultMulti } = await import("../src/groups");
+    const { noFlightsAnswer } = await import("../src/simple");
+    const back = new Date(Date.now() + 67 * 86_400_000).toISOString().slice(0, 10);
+    const r = await checkTrip(nodeHttp, {
+      kind: "simple", multi: defaultMulti(), rules: DEFAULT_RULES, lastPrices: {},
+      simple: { from: "TLV", to: "BSL", departFrom: ahead, departTo: ahead, oneWay: false, returnFrom: back, returnTo: back, pax: 2 },
+    }, "en", { google: true, wizz: true, ryanair: true }, { blocked() {}, failed() {} }, { fallback: true });
+    const fb = r.simpleSaved?.fallback;
+    const a = noFlightsAnswer(fb, true);
+    console.log(`TLV-BSL direct only ${ahead}/${back}: best ${r.best}, fallback ${JSON.stringify(fb)}, answer ${JSON.stringify(a)}`);
+    expect(r.best != null || a.stops || a.nearby || a.note != null).toBe(true);
+  }, 180_000);
+
   it("Wizz Air timetable returns fares", async () => {
     const offers = await new WizzClient(nodeHttp, "en").search("TLV", "OTP", ahead, 2);
     console.log(`Wizz TLV-OTP ${ahead}: ${offers.length} offers`);

@@ -17,6 +17,25 @@ export interface SimpleTrip {
 export interface Fallback {
   stops: { best: number | null; count: number }; // flights with a stop, left out by "direct only"
   nearby: { code: string; km: number; best: number }[]; // other airports close by, under the same rules
+  refused?: string[]; // sources that refused or failed during this search
+}
+
+/** What the trip screen says when a search has no price: never an empty or unexplained screen. */
+export interface NoFlightsAnswer {
+  title: "fbNoDirect" | "fbNoFlights" | "fbRefused";
+  stops: boolean; // offer "Show flights with a stop"
+  nearby: boolean; // list airports nearby
+  note: "fbNothing" | "fbRefusedNote" | "fbSearchAgain" | null; // shown when there is nothing to offer
+  sites: true; // links to check the sites by hand are always there
+}
+
+export function noFlightsAnswer(fb: Fallback | undefined, directOnly: boolean): NoFlightsAnswer {
+  const refused = !!fb?.refused?.length;
+  const stops = !!fb && directOnly && fb.stops.best != null;
+  const nearby = !!fb?.nearby.length;
+  const title = refused && !stops && !nearby ? "fbRefused" : directOnly ? "fbNoDirect" : "fbNoFlights";
+  const note = stops || nearby ? null : !fb ? "fbSearchAgain" : refused ? "fbRefusedNote" : "fbNothing";
+  return { title, stops, nearby, note, sites: true };
 }
 
 export interface SimpleSaved {

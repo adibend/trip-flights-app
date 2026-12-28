@@ -12,7 +12,7 @@ import {
 } from "./groups";
 import { routeMap, type MapPlace, type MapRoute } from "./map";
 import { AIRPORTS, airport, airportLabel, cityEntries, parsePlaces, regionEntries } from "./airports";
-import { bestCombos, cheapestByDate, codeList, defaultSimple, threeChoices, topOffers, validateSimple, type Choice, type Combo, type SimpleSaved, type SimpleTrip } from "./simple";
+import { bestCombos, cheapestByDate, codeList, defaultSimple, noFlightsAnswer, threeChoices, topOffers, validateSimple, type Choice, type Combo, type SimpleSaved, type SimpleTrip } from "./simple";
 import { CURRENCIES, fetchRates, getCurrency, getRates, setCurrency, setRates, type Currency } from "./currency";
 import { BUILD, VERSION, checkForUpdate, type UpdateInfo } from "./update";
 import type { Offer } from "./types";
@@ -1054,16 +1054,17 @@ function noDirectCard(res: SimpleSaved): string {
   const tr = trip();
   const fb = res.fallback;
   const to = places(tr.simple.to);
-  const direct = tr.rules.directOnly;
-  const stops = fb && direct && fb.stops.best != null
-    ? `<div class="alt-row stack"><div><b>${t("fbStops", { n: fb.stops.count, price: usd(fb.stops.best) })}</b></div>
+  const a = noFlightsAnswer(fb, tr.rules.directOnly);
+  const stops = a.stops && fb
+    ? `<div class="alt-row stack"><div><b>${t("fbStops", { n: fb.stops.count, price: usd(fb.stops.best!) })}</b></div>
        <button class="primary" id="fb-stops">${t("fbShowStops")}</button></div>` : "";
-  const near = fb?.nearby.length
-    ? `<h3 class="sub-h">${t(direct ? "fbNearbyDirect" : "fbNearby")}</h3>${fb.nearby.map((n) => `<div class="alt-row"><div><b>${esc(place(n.code))} (${n.code})</b>
+  const near = a.nearby && fb
+    ? `<h3 class="sub-h">${t(tr.rules.directOnly ? "fbNearbyDirect" : "fbNearby")}</h3>${fb.nearby.map((n) => `<div class="alt-row"><div><b>${esc(place(n.code))} (${n.code})</b>
        <small class="muted">${t("fbKm", { km: n.km, to })}</small></div><span class="price">${usd(n.best)}</span>
        <button class="ghost" data-near="${n.code}">${t("fbAdd")}</button></div>`).join("")}` : "";
-  const none = !stops && !near ? `<p class="muted">${t(fb ? "fbNothing" : "noneSimple")}</p>` : "";
-  return `<section class="card" id="sec-nodirect"><h2>${t(direct ? "fbNoDirect" : "fbNoFlights", { to })}</h2>${stops}${near}${none}
+  const note = a.note ? `<p class="muted" id="fb-note">${t(a.note, { src: (fb?.refused ?? []).join(", ") })}</p>
+    ${a.note !== "fbNothing" ? `<button class="ghost" id="fb-again">${t("fbAgain")}</button>` : ""}` : "";
+  return `<section class="card" id="sec-nodirect"><h2>${t(a.title, { to })}</h2>${stops}${near}${note}
     ${codeList(tr.simple.to).length ? `<p class="muted small">${t("fbSites")}</p>${siteLinks()}` : ""}</section>`;
 }
 
@@ -2204,6 +2205,8 @@ function bind() {
     el.onpointerdown = show;
     el.onpointerleave = () => tip && (tip.hidden = true);
   });
+  const fbAgain = document.getElementById("fb-again");
+  if (fbAgain) fbAgain.onclick = () => void runSearch();
   const fbStops = document.getElementById("fb-stops");
   if (fbStops) fbStops.onclick = () => {
     const tr = trip();
@@ -2326,11 +2329,13 @@ async function runSearch() {
     if (tr.kind === "simple") {
       const n = (r.simpleSaved?.outbound.length ?? 0) + (r.simpleSaved?.inbound.length ?? 0);
       const fb = r.simpleSaved?.fallback;
-      state.summary = r.best != null ? t("doneSimple", { n }) : fb && (fb.stops.best != null || fb.nearby.length) ? t("fbSummary") : t("noneSimple");
+      const ans = noFlightsAnswer(fb, tr.rules.directOnly);
+      state.summary = r.best != null ? t("doneSimple", { n }) : ans.stops || ans.nearby ? t("fbSummary") : t(ans.title, { to: places(tr.simple.to) });
       // The log says why there was no price: what the rules left out and what was found nearby.
       const why = fb ? [
         tr.rules.directOnly ? `0 direct, ${fb.stops.count} with a stop${fb.stops.best != null ? ` from $${fb.stops.best}` : ""}` : "",
         fb.nearby.length ? `nearby ${fb.nearby.map((x) => `${x.code} $${x.best}`).join(", ")}` : "nearby: none",
+        fb.refused?.length ? `no answer from ${fb.refused.join(", ")}` : "",
       ].filter(Boolean).join("; ") : "";
       logEvent("search", `${tr.name || defaultName(tr)}: ${r.best != null ? `cheapest $${Math.round(r.best)}` : `no flights${why ? ` (${why})` : ""}`} (${Math.round((Date.now() - (state.prog?.start ?? Date.now())) / 1000)}s)`);
       say(state.summary);
@@ -2356,6 +2361,8 @@ async function runSearch() {
 
 /** Stores a check's results on the trip (search button or background) and returns its alerts. */
 function applyResult(tr: Trip, r: CheckResult) {
+  // A background check doesn't look for alternatives: keep the last ones it would otherwise erase.
+  if (r.simpleSaved && r.best == null && !r.simpleSaved.fallback && tr.simpleSaved?.fallback) r.simpleSaved.fallback = tr.simpleSaved.fallback;
   if (r.simpleSaved) tr.simpleSaved = r.simpleSaved;
   if (r.multiSaved) tr.multiSaved = r.multiSaved;
   tr.history = [...tr.history, { time: r.time, best: r.best, byCity: r.byCity, legs: r.legs }].slice(-100);

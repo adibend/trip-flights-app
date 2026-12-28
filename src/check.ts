@@ -33,9 +33,10 @@ const places = (list: string, lang: "he" | "en") => [...new Set(codeList(list).m
 
 export async function checkTrip(
   http: Http, t: CheckInput, lang: "he" | "en", sources: Sources, ev: SearchEvents & { progress?(msg: string): void; step?(done: number, total: number, label: string): void },
-  opts: { fallback?: boolean } = {},
+  opts: { fallback?: boolean; sleep?: (ms: number) => Promise<void> } = {},
 ): Promise<CheckResult> {
-  const searcher = createSearcher(http, lang, sources, ev, { rules: t.rules, previous: t.lastPrices });
+  const failed = new Set<string>();
+  const searcher = createSearcher(http, lang, sources, { ...ev, failed: (src, reason) => { failed.add(src); ev.failed(src, reason); } }, { rules: t.rules, previous: t.lastPrices, sleep: opts.sleep });
   const time = new Date().toISOString();
   const byCity: Record<string, number> = {};
   const legs: Record<string, number> = {};
@@ -60,7 +61,12 @@ export async function checkTrip(
     const combos = bestCombos(outbound, inbound, t.simple.oneWay);
     best = combos[0] ? Math.round(combos[0].total) : null;
     // Nothing under the rules: look just outside them, so the answer is never a bare "no flights".
-    if (best == null && opts.fallback) simpleSaved.fallback = await fallbackFor(searcher, L, outbound, inbound, t.simple.oneWay, ev);
+    if (best == null && opts.fallback) {
+      // A failure while looking for alternatives still leaves an answer: what was refused.
+      const fb = await fallbackFor(searcher, L, outbound, inbound, t.simple.oneWay, ev).catch((): Fallback => ({ stops: { best: null, count: 0 }, nearby: [] }));
+      const refused = [...new Set([...searcher.dropped(), ...failed])];
+      simpleSaved.fallback = refused.length ? { ...fb, refused } : fb;
+    }
     const outKey = `${places(t.simple.from, lang)}${arrowOf(lang)}${places(t.simple.to, lang)}`;
     const backKey = `${places(t.simple.to, lang)}${arrowOf(lang)}${places(t.simple.from, lang)}`;
     const minBy = (l: Offer[]) => l.reduce<Offer | null>((m, o) => (!m || o.totalUsd < m.totalUsd ? o : m), null);
