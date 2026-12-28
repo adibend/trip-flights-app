@@ -56,18 +56,23 @@ async function rescue(email: string, name: string, lang: "he" | "en", trip: Watc
   // 1. "I noticed": sent first, so the person knows someone is on it.
   await send(noticeMail(email, name, trip, lang, APP_URL));
   // 2. The same trip, searched again with everything the app does now (stops, airports nearby).
-  let r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, { blocked() {}, failed() {} }, { fallback: true });
+  const why: string[] = [];
+  const ev = { blocked: (src: string, m: string) => why.push(`${src} blocked: ${m}`), failed: (src: string, m: string) => why.push(`${src} failed: ${m}`) };
+  let r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, ev, { fallback: true });
   let found = whatWeFound(trip, r);
   // A source that refused the server may answer a little later: try twice more before writing back.
   for (let i = 0; i < 2 && found.kind === "nothing" && r.simpleSaved?.fallback?.refused?.length; i++) {
     await new Promise((res) => setTimeout(res, 45_000));
-    r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, { blocked() {}, failed() {} }, { fallback: true });
+    r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, ev, { fallback: true });
     found = whatWeFound(trip, r);
   }
   // 3. What was found.
   const m = fixMail(email, name, trip, found, lang, APP_URL);
   await send(m);
-  return { found, subject: m.subject };
+  // Diagnostics with no personal data (for the public run log): what each search returned.
+  const fb = r.simpleSaved?.fallback;
+  const diag = `${r.simpleSaved?.outbound.length ?? 0} out / ${r.simpleSaved?.inbound.length ?? 0} back offers; with a stop ${fb?.stops.count ?? "-"}; nearby ${fb?.nearby.map((n) => `${n.code} $${n.best}`).join(", ") || "none"}; ${why.slice(0, 6).join(" | ") || "no source errors"}`;
+  return { found, subject: m.subject, diag };
 }
 
 summary(`### Rescue ${now.toISOString().slice(0, 16)}Z · ${SAMPLE ? "sample case" : `searches since ${since.slice(0, 16)}Z`} · ${LIVE ? "LIVE: emails go to the people" : "rehearsal: every email goes to the admin"}`);
@@ -79,7 +84,7 @@ if (SAMPLE) {
     simple: { from: "TLV", to: "BSL", departFrom: d(60), departTo: d(62), oneWay: false, returnFrom: d(67), returnTo: d(69), pax: 2 },
   };
   const o = await rescue("traveller@example.com", "דנה", "he", trip);
-  summary(`- sample case: ${o.found.kind} · both emails sent to the admin`);
+  summary(`- sample case: ${o.found.kind} · both emails sent to the admin\n- ${o.diag}`);
   report.push(`Sample (Tel Aviv → Basel): ${o.found.kind} · "${o.subject}"`);
   done++;
 } else {
