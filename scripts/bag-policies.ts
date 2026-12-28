@@ -53,12 +53,15 @@ let changed = 0, unreadable = 0, current = 0;
 for (const [i, row] of data.airlines.entries()) {
   const urls = [...new Set([row.source, row.priceSource].filter(Boolean) as string[])];
   const texts = await Promise.all(urls.map(read));
-  if (texts.some((t) => t == null)) {
+  // Airline sites often block servers: the row is watched through whichever of its pages can be read.
+  const missed = urls.filter((_, j) => texts[j] == null);
+  if (missed.length === urls.length) {
     unreadable++;
-    lines.push(`- **${row.name}**: couldn't read ${urls.filter((_, j) => texts[j] == null).join(", ")} (checked ${row.checkedAt}; the app marks it out of date after 30 days)`);
+    lines.push(`- **${row.name}**: couldn't read ${missed.join(", ")} (checked ${row.checkedAt}; the app marks it out of date after 30 days)`);
     continue;
   }
-  const text = texts.join("\n");
+  const text = texts.filter(Boolean).join("\n");
+  const partly = missed.length ? ` (read ${urls.filter((_, j) => texts[j] != null).join(", ")}; blocked: ${missed.join(", ")})` : "";
   const key = await sha256(fingerprint(text));
   const before = hashes[row.code];
   hashes[row.code] = key;
@@ -66,7 +69,7 @@ for (const [i, row] of data.airlines.entries()) {
     current++;
     data.airlines[i] = { ...row, checkedAt: today };
     proposal.airlines[i] = { ...proposal.airlines[i], checkedAt: today };
-    lines.push(`- ${row.name}: ${before === undefined ? "first reading kept" : "unchanged"}, still current`);
+    lines.push(`- ${row.name}: ${before === undefined ? "first reading kept" : "unchanged"}, still current${partly}`);
     continue;
   }
   const { system, user } = extractionPrompt(row, text);
