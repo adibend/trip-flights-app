@@ -1,0 +1,71 @@
+# Keeps the baggage rules (data/bags.json, the Bags tab's data source) current. Every Monday:
+# reads each airline's pages; unchanged rows get today's date on main (the app reads main directly,
+# so no new version is needed); changed pages get an AI proposal, checked against the page itself,
+# on the bag-proposals branch, and the admin is emailed to approve it by merging. Page fingerprints
+# are kept on the bag-watch branch.
+name: Baggage rules check
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/bag-policies.yml", "scripts/bag-policies.ts", "src/bag-refresh.ts"]
+
+concurrency:
+  group: bag-policies
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GMAIL_USER: ${{ secrets.GMAIL_USER }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Last week's page fingerprints
+        run: |
+          mkdir -p watch
+          git show origin/bag-watch:hashes.json > watch/hashes.json 2>/dev/null || echo '{}' > watch/hashes.json
+      - name: Check every airline
+        run: npx tsx scripts/bag-policies.ts && cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Still-current dates to main (the app reads them from there)
+        run: |
+          git config user.name "baggage-check"
+          git config user.email "baggage-check@users.noreply.github.com"
+          if ! git diff --quiet data/bags.json; then
+            git add data/bags.json
+            git commit -qm "Baggage rules: still current (weekly check)"
+            git pull -q --rebase origin main && git push -q origin HEAD:main
+          fi
+      - name: Proposed changes for the admin (bag-proposals branch)
+        run: |
+          if [ "$(cat changed.txt)" != "0" ]; then
+            git checkout -q -B bag-proposals
+            cp proposal/bags.json data/bags.json
+            git add data/bags.json
+            git commit -qm "Baggage rules: proposed changes to approve ($(date -u +%F))" || true
+            git push -qf origin bag-proposals
+          fi
+      - name: Keep the fingerprints
+        run: |
+          cp watch/hashes.json /tmp/hashes.json
+          cd "$(mktemp -d)"
+          git init -q && git checkout -q -b bag-watch
+          cp /tmp/hashes.json hashes.json
+          git add hashes.json
+          git -c user.name="baggage-check" -c user.email="baggage-check@users.noreply.github.com" commit -qm "Fingerprints $(date -u +%F)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" bag-watch

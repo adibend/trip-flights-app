@@ -170,6 +170,11 @@ await ctx.route("**/*", async (route) => {
       // Trip assistant: answer like the model would for the sister's request (in Hebrew).
       content = JSON.stringify({ kind: "simple", name: "אחותי לוורשה", simple: { from: "TLV", to: "WAW", departFrom: "2027-02-10", departTo: "2027-02-10", oneWay: false, returnFrom: "2027-02-14", returnTo: "2027-02-14", pax: 2 },
         directOnly: true, summary: "טיסה ישירה מתל אביב לוורשה, 10-14 בפברואר 2027, לשני אנשים.", questions: ["האם גם נמל מודלין (WMI) מתאים?"] });
+    } else if (/luggage plan/.test(body.messages[0].content)) {
+      // Bags explanation: uses only numbers from the rows it was given (the app checks that).
+      const ctx = JSON.parse(body.messages[1].content);
+      const p = ctx.computedPlan[0];
+      content = JSON.stringify({ text: `On ${p.airline} buy ${p.perTraveller.filter((b) => b.length).map((b) => b.join("+") + " kg").join(", ")}: about $${ctx.totalUsd.estimate} for the trip. Buy the bags when you book.` });
     } else {
       content = JSON.stringify({ note: "Sibiu and Iasi have nonstop Wizz flights from Tel Aviv and London.", suggestions: [
         { code: "SBZ", city: "Sibiu", why: "Wizz flies TLV-SBZ and LTN-SBZ; 2.5 hours by road or a short hop to Cluj" },
@@ -179,6 +184,12 @@ await ctx.route("**/*", async (route) => {
       ] });
     }
     return json({ choices: [{ message: { role: "assistant", content } }], model: "openai/gpt-oss-120b", remaining: u.left - 1 });
+  }
+  if (url.endsWith("/data/bags.json")) {
+    // The server's copy of the baggage rules: newer than the bundled one, as after a weekly update.
+    const data = JSON.parse(await readFile("data/bags.json", "utf8"));
+    calls.bags = (calls.bags || 0) + 1;
+    return json({ ...data, version: "2099-01-01" });
   }
   if (url.includes("frankfurter")) { calls.fx++; return json(fx(url)); }
   if (url.includes("version.json")) return json({ build: 0 });
@@ -338,6 +349,32 @@ await step("3 travellers: prices are for all travellers", async () => {
   expect(ratio > 2.5 && ratio < 3.5, `3 travellers cost ${ratio.toFixed(2)}× one traveller`);
   expect(/all 3 travellers/.test(await text()), "no 'for all 3 travellers' note");
   return `$${total1} → $${total3} (×${ratio.toFixed(2)})`;
+});
+await step("Bags: luggage per traveller, the cheapest way per flight, sharing, sources", async () => {
+  await goTab("bags");
+  await page.locator("#sec-bags-who").waitFor();
+  const rows = await page.locator("[data-bag-kg]").count();
+  expect(rows === 3, `expected a row per traveller (3), got ${rows}`);
+  const legs = await page.locator("#sec-bags .bag-leg").count();
+  expect(legs === 2, `expected outbound and return, got ${legs}`);
+  const setKg = async (i, kg) => { const el = page.locator(`[data-bag-kg="${i}"]`); await el.fill(String(kg)); await el.dispatchEvent("change"); await page.waitForTimeout(100); };
+  await setKg(0, 15); await setKg(1, 15); await setKg(2, 0);
+  const total = async () => money(await page.locator(".bag-total b").innerText());
+  const shared = await total();
+  const t1 = await page.locator("#sec-bags").innerText();
+  expect(/≈ \$/.test(await page.locator(".bag-total").innerText()), "no total");
+  const airline = (t1.match(/Outbound · ([^\n]+?)\s/) || [])[1] || "?";
+  if (/Wizz/.test(t1)) expect(/32 kg/.test(t1) && /Sharing bags saves/.test(t1), "Wizz: sharing one 32 kg bag isn't offered");
+  expect((await page.locator("#sec-bags a[data-url]").count()) >= 1, "no source link");
+  await page.locator("#bag-share").evaluate((e) => e.click());
+  await page.waitForTimeout(150);
+  const own = await total();
+  expect(own >= shared, `each his own bags ($${own}) cost less than sharing ($${shared})`);
+  await page.locator("#bag-share").evaluate((e) => e.click());
+  expect(calls.bags >= 1, "the server copy of the rules was never read");
+  await page.locator("#sec-bags").screenshot({ path: `${OUT}/bags.png` });
+  await page.locator("#sec-bags-who").screenshot({ path: `${OUT}/bags-who.png` });
+  return `${airline}: 15+15+0 kg shared ≈ $${shared}, each his own ≈ $${own}`;
 });
 await step("Currency: EUR and ILS at the day's rate, back to USD", async () => {
   await setCurrency("EUR");
@@ -716,6 +753,16 @@ await step("New trip with my own dates and places (sister: TLV → WAW)", async 
   const card = await threeOptions();
   expect(/1[0-2]\.03/.test(await card.innerText()), "options are not on the chosen dates");
   return "flights on 10-12.03 / 17-18.03";
+});
+await step("Bags: the AI explains the plan with the data's own numbers", async () => {
+  await goTab("bags");
+  await page.locator("#bags-ai").click();
+  await page.locator("#sec-bags-ai .bubble").waitFor({ timeout: 30000 });
+  const said = await page.locator("#sec-bags-ai .bubble").innerText();
+  const asked = aiCalls.at(-1).body.messages;
+  expect(/ONLY the facts/.test(asked[0].content), "the AI wasn't told to use only the data");
+  expect(JSON.parse(asked[1].content).policies.length >= 1, "no airline rows were sent to the AI");
+  return said.slice(0, 90);
 });
 await step("Everything is kept after closing and reopening the app", async () => {
   const n = await tripCount();

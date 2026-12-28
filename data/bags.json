@@ -1,0 +1,362 @@
+{
+  "version": "2026-12-28",
+  "note": "Baggage rules and prices per airline: the data source for the Bags tab and for the AI's explanation. Prices are per item, per one-way flight, bought online when booking. Low-cost prices are dynamic, so they are kept as ranges. Changes come through .github/workflows/bag-policies.yml and are approved by the admin.",
+  "usdPer": {
+    "USD": 1,
+    "EUR": 1.08,
+    "GBP": 1.26
+  },
+  "ratesDate": "2026-12-28",
+  "airlines": [
+    {
+      "code": "W6",
+      "name": "Wizz Air",
+      "aliases": [
+        "wizz air",
+        "wizz",
+        "wizzair",
+        "wizz air malta",
+        "wizz air uk"
+      ],
+      "currency": "EUR",
+      "dynamic": true,
+      "source": "https://ssr-weu2.wizzair.com/en-gb/help-centre/booking-information-and-services/baggage/baggage-allowance/checked-in-baggage",
+      "priceSource": "https://www.sendmybag.com/en-gb/airlines/wizz-air-baggage-allowance",
+      "checkedAt": "2026-12-28",
+      "status": "reviewed",
+      "free": {
+        "en": "1 under-seat bag 40×30×20 cm, up to 10 kg",
+        "he": "תיק אחד מתחת למושב 40×30×20 ס״מ, עד 10 ק״ג"
+      },
+      "trolley": {
+        "en": "WIZZ Priority: trolley 55×40×23 cm, 10 kg",
+        "he": "WIZZ Priority: טרולי 55×40×23 ס״מ, 10 ק״ג",
+        "min": 10,
+        "max": 55.8,
+        "priceSource": "https://airadvisor.com/en-us/baggage-allowance/wizz-air"
+      },
+      "maxPiecesPerPax": 3,
+      "tiers": [
+        {
+          "kg": 10,
+          "min": 5,
+          "max": 65,
+          "perPaxMax": 1
+        },
+        {
+          "kg": 20,
+          "min": 13,
+          "max": 86.5
+        },
+        {
+          "kg": 26,
+          "min": 16,
+          "max": 94
+        },
+        {
+          "kg": 32,
+          "min": 25.5,
+          "max": 104
+        }
+      ],
+      "excessPerKg": 13,
+      "notes": {
+        "en": [
+          "Only one 10 kg bag per traveller.",
+          "Up to 3 bags per traveller online; more only at the airport, for more.",
+          "WIZZ Go and WIZZ Plus fares include a checked bag: compare when booking."
+        ],
+        "he": [
+          "רק מזוודה אחת של 10 ק״ג לנוסע.",
+          "עד 3 מזוודות לנוסע באתר; יותר רק בשדה, ביוקר.",
+          "כרטיסי WIZZ Go ו-WIZZ Plus כוללים מזוודה: כדאי להשוות בהזמנה."
+        ]
+      }
+    },
+    {
+      "code": "FR",
+      "name": "Ryanair",
+      "aliases": [
+        "ryanair",
+        "ryanair sun",
+        "buzz",
+        "malta air",
+        "lauda europe"
+      ],
+      "currency": "EUR",
+      "dynamic": true,
+      "source": "https://help.ryanair.com/hc/en-rs/categories/12489112419089",
+      "priceSource": "https://www.moneyguideireland.com/ryanair-increased-baggage-allowance-of-20kg.html",
+      "checkedAt": "2026-12-28",
+      "status": "reviewed",
+      "free": {
+        "en": "1 small bag 40×30×20 cm under the seat",
+        "he": "תיק קטן אחד 40×30×20 ס״מ מתחת למושב"
+      },
+      "trolley": {
+        "en": "Priority & 2 Cabin Bags (extra 10 kg bag)",
+        "he": "Priority ושני תיקי יד (תיק נוסף של 10 ק״ג)",
+        "min": 12,
+        "max": 36
+      },
+      "maxPiecesPerPax": 3,
+      "tiers": [
+        {
+          "kg": 10,
+          "min": 10.49,
+          "max": null
+        },
+        {
+          "kg": 20,
+          "min": 18.99,
+          "max": 59.99
+        },
+        {
+          "kg": 23,
+          "min": 25,
+          "max": null,
+          "perBookingMax": 1
+        }
+      ],
+      "excessPerKg": 13,
+      "notes": {
+        "en": [
+          "The 23 kg bag: one per booking, only when booking.",
+          "Ryanair quotes the same number in € or £."
+        ],
+        "he": [
+          "מזוודת 23 ק״ג: אחת להזמנה, ורק בזמן ההזמנה.",
+          "ריינאייר מציגה את אותו מספר ביורו או בליש״ט."
+        ]
+      }
+    },
+    {
+      "code": "U2",
+      "name": "easyJet",
+      "aliases": [
+        "easyjet",
+        "easyjet europe",
+        "easyjet switzerland"
+      ],
+      "currency": "GBP",
+      "dynamic": true,
+      "source": "https://www.easyjet.com/en/help/baggage/hold-luggage",
+      "priceSource": "https://easyjet.com/he/terms-and-conditions/fees",
+      "checkedAt": "2026-12-28",
+      "status": "reviewed",
+      "free": {
+        "en": "1 under-seat bag 45×36×20 cm, up to 15 kg",
+        "he": "תיק אחד מתחת למושב 45×36×20 ס״מ, עד 15 ק״ג"
+      },
+      "trolley": {
+        "en": "Large cabin bag 56×45×25 cm",
+        "he": "תיק יד גדול 56×45×25 ס״מ",
+        "min": 5.99,
+        "max": null
+      },
+      "maxPiecesPerPax": 3,
+      "tiers": [
+        {
+          "kg": 15,
+          "min": 6.99,
+          "max": 35.49
+        },
+        {
+          "kg": 23,
+          "min": 9.49,
+          "max": 48
+        }
+      ],
+      "extraWeight": {
+        "stepKg": 3,
+        "price": 15,
+        "maxKg": {
+          "15": 27,
+          "23": 32
+        }
+      },
+      "excessPerKg": 12,
+      "notes": {
+        "en": [
+          "Extra weight online in 3 kg steps for up to £15 each: up to 27 kg on a 15 kg bag, 32 kg on a 23 kg bag."
+        ],
+        "he": [
+          "תוספת משקל באתר בקפיצות של 3 ק״ג, עד £15 לכל קפיצה: עד 27 ק״ג על מזוודת 15, ועד 32 ק״ג על מזוודת 23."
+        ]
+      }
+    },
+    {
+      "code": "LY",
+      "name": "El Al",
+      "aliases": [
+        "el al",
+        "el al israel airlines",
+        "elal",
+        "sundor"
+      ],
+      "currency": "USD",
+      "dynamic": false,
+      "source": "https://www.elal.com",
+      "priceSource": "https://upgradedpoints.com/travel/airlines/el-al-baggage-fees",
+      "checkedAt": "2026-12-28",
+      "status": "secondary",
+      "free": {
+        "en": "Personal item and an 8 kg cabin bag (on Lite fares to Europe the cabin bag is checked at the gate)",
+        "he": "פריט אישי ותיק יד של 8 ק״ג (בכרטיס Lite לאירופה תיק היד נשלח לבטן המטוס בשער)"
+      },
+      "trolley": {
+        "en": "8 kg cabin bag included",
+        "he": "תיק יד 8 ק״ג כלול",
+        "min": 0,
+        "max": 0
+      },
+      "includedByFare": {
+        "Classic": [
+          23
+        ],
+        "Flex": [
+          23
+        ]
+      },
+      "maxPiecesPerPax": 5,
+      "tiers": [
+        {
+          "kg": 23,
+          "min": null,
+          "max": 90
+        }
+      ],
+      "notes": {
+        "en": [
+          "Classic and Flex fares include 1 × 23 kg per traveller; the estimate is for Lite fares.",
+          "Online the price varies; within 3 hours of the flight it is $90 per bag to Europe.",
+          "Bags over 23 kg (up to 32 kg) cost extra."
+        ],
+        "he": [
+          "כרטיסי Classic ו-Flex כוללים מזוודה אחת של 23 ק״ג לנוסע; האומדן הוא לכרטיס Lite.",
+          "באתר המחיר משתנה; ב-3 השעות שלפני הטיסה $90 למזוודה לאירופה.",
+          "מזוודה מעל 23 ק״ג (עד 32) בתוספת תשלום."
+        ]
+      }
+    },
+    {
+      "code": "6H",
+      "name": "Israir",
+      "aliases": [
+        "israir",
+        "israir airlines",
+        "ישראייר"
+      ],
+      "currency": "USD",
+      "dynamic": false,
+      "source": "https://www.israir.co.il",
+      "priceSource": "https://www.globes.co.il/news/article.aspx?did=1001511097",
+      "checkedAt": "2026-12-28",
+      "status": "press",
+      "free": {
+        "en": "Personal item",
+        "he": "פריט אישי"
+      },
+      "trolley": {
+        "en": "Trolley bag",
+        "he": "טרולי",
+        "min": 25,
+        "max": 25
+      },
+      "maxPiecesPerPax": 2,
+      "packages": [
+        {
+          "bags": [
+            23
+          ],
+          "min": 50,
+          "max": 50
+        },
+        {
+          "bags": [
+            30
+          ],
+          "min": 65,
+          "max": 65
+        },
+        {
+          "bags": [
+            23,
+            23
+          ],
+          "min": 90,
+          "max": 90,
+          "en": "two-bag pack",
+          "he": "חבילת שתי מזוודות"
+        }
+      ],
+      "notes": {
+        "en": [
+          "Prices from June 2025, per traveller per direction, bought in advance."
+        ],
+        "he": [
+          "מחירים מיוני 2025, לנוסע לכיוון, ברכישה מראש."
+        ]
+      }
+    },
+    {
+      "code": "IZ",
+      "name": "Arkia",
+      "aliases": [
+        "arkia",
+        "arkia israeli airlines",
+        "ארקיע"
+      ],
+      "currency": "USD",
+      "dynamic": false,
+      "source": "https://www.arkia.com",
+      "priceSource": "https://www.ice.co.il/tourism/news/article/1135139",
+      "checkedAt": "2026-12-28",
+      "status": "press",
+      "free": {
+        "en": "Personal item",
+        "he": "פריט אישי"
+      },
+      "trolley": null,
+      "maxPiecesPerPax": 3,
+      "packages": [
+        {
+          "bags": [
+            23
+          ],
+          "min": 60,
+          "max": 60
+        },
+        {
+          "bags": [
+            23,
+            23
+          ],
+          "min": 140,
+          "max": 140
+        },
+        {
+          "bags": [
+            23,
+            23,
+            23
+          ],
+          "min": 240,
+          "max": 240
+        }
+      ],
+      "notes": {
+        "en": [
+          "Bought in advance; at the airport $100 / $110 / $120.",
+          "Some European airports cost more.",
+          "USA and Far East (except Thailand): 23 kg bag and 8 kg trolley included."
+        ],
+        "he": [
+          "ברכישה מראש; בשדה $100 / $110 / $120.",
+          "בחלק משדות התעופה באירופה המחיר גבוה יותר.",
+          "לארה״ב ולמזרח הרחוק (חוץ מתאילנד): מזוודה 23 ק״ג וטרולי 8 ק״ג כלולים."
+        ]
+      }
+    }
+  ]
+}

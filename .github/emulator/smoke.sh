@@ -22,7 +22,9 @@ tap_visible "עברית" || fail "language button not found"
 wait_for_text "לאן טסים" ui-he.xml || fail "Hebrew UI did not render"
 adb exec-out screencap -p > "$OUT/screen-he.png"
 
-# Relaunch: the language choice must persist.
+# Relaunch: the language choice must persist. Android's WebView writes storage to disk a moment
+# later, so give it time before the force-stop (a real user doesn't kill the app within a second).
+sleep 6
 adb shell am force-stop "$PKG"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 wait_for_text "לאן טסים" ui-he-relaunch.xml || fail "language choice not kept after restart"

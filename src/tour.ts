@@ -2,7 +2,7 @@
 // Each step opens the screen it talks about and highlights the control (by CSS selector).
 import { getLang } from "./i18n";
 
-export type TourScreen = "home" | "flights" | "hotels" | "alerts" | "setup";
+export type TourScreen = "home" | "flights" | "hotels" | "bags" | "alerts" | "setup";
 export interface TourStep {
   screen: TourScreen;
   target: string; // CSS selector of the highlighted control; the first match that exists is used
@@ -50,6 +50,11 @@ export const TOUR: TourStep[] = [
     screen: "hotels", target: "#sec-hotels, #sec-empty",
     he: ["מלונות לכל עצירה", "אחרי שיש טיסה, כל עיר בטיול מקבלת קישורים למלונות לתאריכים ולמספר האנשים, וסיכום עלות הטיול."],
     en: ["Hotels for each stop", "Once you have a flight, each city gets hotel links for its dates and people, plus the trip's total cost."],
+  },
+  {
+    screen: "bags", target: "#sec-bags-who, #sec-empty",
+    he: ["מזוודות", "כותבים כמה ק״ג כל נוסע לוקח, והאפליקציה מחשבת את הדרך הזולה לפי הכללים של כל חברת תעופה, כולל חלוקת מזוודות במשפחה."],
+    en: ["Bags", "Enter how many kg each traveller takes, and the app works out the cheapest way by each airline's rules, including sharing bags in the family."],
   },
   {
     screen: "alerts", target: "#sec-alerts, #sec-empty",

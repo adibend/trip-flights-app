@@ -4,13 +4,21 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
-## v2.5.0
+## v2.6.0
+- New Bags tab: enter how many kg each traveller takes (and who wants a cabin trolley), and the app works out the cheapest way to buy the bags on each flight of the trip, by each airline's rules: weight tiers, bags per traveller, one-per-booking bags, extra weight, bag packs. "Share bags" lets the family pack together (one 32 kg bag is often cheaper than two 20 kg ones) and says how much it saves.
+- Every price shows its source and the date it was checked; low-cost prices (Wizz Air, Ryanair, easyJet) are dynamic, so they show as a range with an estimate. Airlines with no data are named, never guessed; too much luggage for an airline's limits is said.
+- Data: Wizz Air, Ryanair, easyJet, El Al, Israir and Arkia, in data/bags.json. The app reads the newest approved copy from the project, so rule updates reach users without a new version.
+- Kept current: every Monday a check reads each airline's pages; unchanged rules get the new date, changed pages get a proposal from the AI that is accepted only if every number is on the page and the rules are sane (weights up to 32 kg, heavier never cheaper), and the admin is emailed to approve it. Rules not confirmed for 30 days are marked "may be out of date".
+- "Explain with AI": the AI gets only this trip's airline rows and the computed plan, and its answer is shown only if every number in it comes from that data.
+- Every search without a price now always answers: flights with a stop, airports nearby, which source didn't answer (with Search again), or nothing on these dates, with the links to check the sites by hand. A background check keeps the last alternatives.
 - No more "no flights found" when there are flights. When "direct flights only" finds nothing, the trip screen says so ("No direct flights to Basel on these dates") and shows what the search found just outside it: how many flights with one stop and from what price, with one tap to show them, and direct flights to airports within about two hours (e.g. Basel → Zurich, Strasbourg, Karlsruhe), each with its price and "Add to the search".
 - Regions by name: typing or picking "Black Forest", "Tuscany", "Dolomites", "Lake Garda", "Tyrol", "Swiss Alps" and more (in Hebrew too) searches every airport that serves the region. Plan with AI does the same and says which airports it chose.
 - 14 more airports in the pickers (Stuttgart, Karlsruhe/Baden-Baden, Strasbourg, Innsbruck, Verona, Bolzano, Nuremberg, Memmingen and others).
 - A code that isn't in the airport list gets a "check the code" note in the new-trip steps before the search runs.
 - The admin's activity log says why a search had no price: "no flights (0 direct, 14 with a stop from $620; nearby ZRH $410)".
 - Tests: flights with a stop and nearby airports when nothing is direct, no extra searches when there are direct flights or in background checks, regions, distances, and the whole flow on the workbench (Basel → Zurich offered, one tap brings the flights via Vienna).
+
+- Tests: the bag plan against a brute-force search of every possible purchase, hand-checked cases per airline, the data's sanity, the weekly check's grounding, the AI grounding check, and the Bags tab end to end; every no-price case of a search; Liat's Basel search on the live sites.
 
 ## v2.4.0
 - Price drop emails, for the web app, iPhone and Android alike: on a trip's Price screen (or the last step of a new trip), "Email me when the price drops", checked once, twice or 3 times a day (around 07:40, 13:40 and 19:40 Israel time). The server checks and sends from the admin's Gmail; the first check sends a "now watching" email with the price, then only real drops do. No need to keep the phone on.

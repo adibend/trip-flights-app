@@ -19,6 +19,8 @@ export interface TripExtras {
   emailAlerts?: boolean;
   emailPerDay?: number;
   lang?: "he" | "en";
+  /** Bags tab: checked luggage per traveller (kg), who wants a cabin trolley, and sharing bags. */
+  bags?: { kg: number[]; trolley: boolean[]; share: boolean };
   snapshot: Snapshot | null;
   alerts: { time: string; alert: Alert }[];
 }
