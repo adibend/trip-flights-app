@@ -45,7 +45,7 @@ function googlePage(url) {
   const [y, m, d] = date.split("-").map(Number);
   const one = price(from, to, date, 150);
   const rows = [
-    // Basel has no direct flight here, only the one via Vienna (Liat's case: direct only found nothing).
+    // Basel has no direct flight here, only the one via Vienna (a real case: direct only found nothing).
     ...(from === "BSL" || to === "BSL" ? [] : [flight(one * pax, ["El Al"], [seg(from, to, [9, 30], [y, m, d], [12, 45])])]),
     flight((one - 40) * pax, ["LOT"], [seg(from, "VIE", [6, 0], [y, m, d], [8, 30]), seg("VIE", to, [10, 0], [y, m, d], [11, 30])]),
   ];

@@ -247,7 +247,7 @@ const adminScreen = () => state.screen === "admin" && isAdmin();
 const canAi = () => !!AI_URL && !!state.profile && (state.profile.status === "active" || isAdmin());
 
 const tripForCloud = (x: Trip): CloudTrip => ({
-  id: x.id, name: x.name || defaultName(x), kind: x.kind, updatedAt: new Date().toISOString(), lowest: x.lowest ?? null,
+  id: x.id, name: x.name || defaultName(x), kind: x.kind, updatedAt: new Date().toISOString(), lowest: x.lowest ?? null, emailAlerts: !!x.x.emailAlerts,
   data: JSON.stringify({ ...x, history: x.history.slice(-30) }),
 });
 let cloudTimer: ReturnType<typeof setTimeout> | undefined;

@@ -24,7 +24,7 @@ Major versions bundle a set of features that are switched on together.
 - The admin's activity log says why a search had no price: "no flights (0 direct, 14 with a stop from $620; nearby ZRH $410)".
 - Tests: flights with a stop and nearby airports when nothing is direct, no extra searches when there are direct flights or in background checks, regions, distances, and the whole flow on the workbench (Basel → Zurich offered, one tap brings the flights via Vienna).
 
-- Tests: the bag plan against a brute-force search of every possible purchase, hand-checked cases per airline, the data's sanity, the weekly check's grounding, the AI grounding check, and the Bags tab end to end; every no-price case of a search; Liat's Basel search on the live sites.
+- Tests: the bag plan against a brute-force search of every possible purchase, hand-checked cases per airline, the data's sanity, the weekly check's grounding, the AI grounding check, and the Bags tab end to end; every no-price case of a search; the Basel search on the live sites.
 
 ## v2.4.0
 - Price drop emails, for the web app, iPhone and Android alike: on a trip's Price screen (or the last step of a new trip), "Email me when the price drops", checked once, twice or 3 times a day (around 07:40, 13:40 and 19:40 Israel time). The server checks and sends from the admin's Gmail; the first check sends a "now watching" email with the price, then only real drops do. No need to keep the phone on.

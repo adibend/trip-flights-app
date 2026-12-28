@@ -110,7 +110,7 @@ describe.skipIf(!process.env.LIVE)("live sites", () => {
     expect(offers.length).toBeGreaterThan(0);
   }, 60_000);
 
-  it("Liat's search, live: Tel Aviv → Basel direct only always gets an answer", async () => {
+  it("A real case, live: Tel Aviv → Basel direct only always gets an answer", async () => {
     const { checkTrip } = await import("../src/check");
     const { DEFAULT_RULES } = await import("../src/search");
     const { defaultMulti } = await import("../src/groups");

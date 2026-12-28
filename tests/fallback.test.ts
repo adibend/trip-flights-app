@@ -58,7 +58,7 @@ const answer = async (to: string, o: Parameters<typeof run>[1] = {}) => {
 beforeEach(() => { table = { ...BASEL }; refuse = false; calls.length = 0; });
 
 describe("a search with no price always gets an answer", () => {
-  it("Basel, direct only (Liat's case): flights with a stop and a direct flight to Zurich", async () => {
+  it("Basel, direct only (a real case): flights with a stop and a direct flight to Zurich", async () => {
     const { a, fb } = await answer("BSL");
     expect(a).toMatchObject({ title: "fbNoDirect", stops: true, nearby: true, note: null });
     expect(fb!.stops).toEqual({ best: 650, count: 2 });
