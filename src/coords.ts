@@ -121,4 +121,39 @@ export const COORDS: Record<string, [number, number]> = {
   DEL: [28.556, 77.095],
   GOI: [15.38, 73.833],
   KIV: [46.927, 28.931],
+  STR: [48.69, 9.222],
+  FKB: [48.779, 8.08],
+  NUE: [49.499, 11.078],
+  FMM: [47.989, 10.239],
+  FDH: [47.671, 9.511],
+  SXB: [48.538, 7.628],
+  LUX: [49.626, 6.211],
+  INN: [47.26, 11.344],
+  VRN: [45.395, 10.889],
+  BZO: [46.46, 11.326],
+  TRN: [45.2, 7.65],
+  GOA: [44.413, 8.838],
+  PMO: [38.176, 13.091],
+  FAO: [37.014, -7.966],
 };
+
+/** Straight-line distance in km between two airports (null if either is unknown). */
+export function kmBetween(a: string, b: string): number | null {
+  const p = COORDS[a], q = COORDS[b];
+  if (!p || !q) return null;
+  const r = Math.PI / 180;
+  const h = Math.sin(((q[0] - p[0]) * r) / 2) ** 2 + Math.cos(p[0] * r) * Math.cos(q[0] * r) * Math.sin(((q[1] - p[1]) * r) / 2) ** 2;
+  return Math.round(12742 * Math.asin(Math.sqrt(h)));
+}
+
+/** Other airports within maxKm of any of the given ones (about two hours by car), nearest first. */
+export function nearbyAirports(codes: string[], maxKm = 220, max = 3): { code: string; km: number }[] {
+  const best = new Map<string, number>();
+  for (const c of codes)
+    for (const o of Object.keys(COORDS)) {
+      if (codes.includes(o)) continue;
+      const km = kmBetween(c, o);
+      if (km != null && km <= maxKm && km < (best.get(o) ?? Infinity)) best.set(o, km);
+    }
+  return [...best].map(([code, km]) => ({ code, km })).sort((a, b) => a.km - b.km).slice(0, max);
+}

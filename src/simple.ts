@@ -13,10 +13,17 @@ export interface SimpleTrip {
   pax: number;
 }
 
+/** What a search found outside the trip's rules when nothing matched them. */
+export interface Fallback {
+  stops: { best: number | null; count: number }; // flights with a stop, left out by "direct only"
+  nearby: { code: string; km: number; best: number }[]; // other airports close by, under the same rules
+}
+
 export interface SimpleSaved {
   time: string;
   outbound: Offer[];
   inbound: Offer[];
+  fallback?: Fallback;
 }
 
 export interface Combo {

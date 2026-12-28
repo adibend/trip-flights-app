@@ -45,7 +45,8 @@ function googlePage(url) {
   const [y, m, d] = date.split("-").map(Number);
   const one = price(from, to, date, 150);
   const rows = [
-    flight(one * pax, ["El Al"], [seg(from, to, [9, 30], [y, m, d], [12, 45])]),
+    // Basel has no direct flight here, only the one via Vienna (Liat's case: direct only found nothing).
+    ...(from === "BSL" || to === "BSL" ? [] : [flight(one * pax, ["El Al"], [seg(from, to, [9, 30], [y, m, d], [12, 45])])]),
     flight((one - 40) * pax, ["LOT"], [seg(from, "VIE", [6, 0], [y, m, d], [8, 30]), seg("VIE", to, [10, 0], [y, m, d], [11, 30])]),
   ];
   const payload = Array(8).fill(null);
@@ -61,6 +62,7 @@ function days(fromD, toD) {
 }
 function wizz(body) {
   const f = body.flightList[0];
+  if (f.departureStation === "BSL" || f.arrivalStation === "BSL") return { outboundFlights: [] };
   const rows = days(f.from.slice(0, 10), f.to.slice(0, 10)).map((day) => ({
     departureStation: f.departureStation, arrivalStation: f.arrivalStation, departureDate: day + "T00:00:00",
     price: { amount: price(f.departureStation, f.arrivalStation, day, 60), currencyCode: "EUR" }, priceType: "price",
@@ -768,6 +770,31 @@ await step("Feedback: open, write and send", async () => {
   await page.getByText("Sign in to send feedback").waitFor();
   await tap("#fb-cancel");
   return "asks to sign in first";
+});
+await step("No direct flights: says so, offers the flights with a stop and airports nearby", async () => {
+  await page.evaluate(() => window.__tf.home());
+  await page.locator("#start-to").fill("Basel");
+  await page.locator("#start-to").press("Enter");
+  await page.getByText("When are you flying?").waitFor();
+  const days = page.locator(".day:not([disabled])");
+  await days.nth(20).click();
+  await days.nth(25).click();
+  await tap("#wiz-next");
+  await page.getByText("Who's flying?").waitFor();
+  await tap("#wiz-next");
+  const card = page.locator("#sec-nodirect");
+  await card.waitFor({ timeout: 120000 });
+  const t = await card.innerText();
+  expect(/No direct flights to Basel/.test(t), "no 'no direct flights' title");
+  expect(/flights with one stop, from \$/.test(t), "the flights with a stop aren't offered");
+  expect(/Zurich \(ZRH\)/.test(t), "Zurich isn't offered as an airport nearby");
+  expect(!/No flights found for these dates/.test(await page.locator("body").innerText()), "still says 'No flights found'");
+  await card.screenshot({ path: `${OUT}/no-direct.png` });
+  await tap("#fb-stops");
+  await page.getByText(/Search finished/).first().waitFor({ timeout: 120000 });
+  const opts = await threeOptions();
+  expect(/1 stops?/.test(await opts.innerText()), "no flight with a stop after 'Show flights with a stop'");
+  return "Basel: none direct → 'with one stop from $…' and Zurich/Strasbourg nearby; one tap shows the flights via Vienna";
 });
 await step("No JavaScript errors", async () => { expect(!errors.length, errors.join(" | ")); });
 

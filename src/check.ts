@@ -2,7 +2,8 @@
 import type { Http } from "./http";
 import type { Offer } from "./types";
 import { createSearcher, type Rules, type SearchEvents, type Sources } from "./search";
-import { bestCombos, codeList, simpleLegs, type SimpleSaved, type SimpleTrip } from "./simple";
+import { bestCombos, codeList, simpleLegs, type Fallback, type SimpleSaved, type SimpleTrip } from "./simple";
+import { nearbyAirports } from "./coords";
 import { hubsFor, planMulti, type MultiTrip, type Plan, type Rejection } from "./groups";
 import { snapshotOf, type Snapshot } from "./alerts";
 import { placeName } from "./trip";
@@ -32,6 +33,7 @@ const places = (list: string, lang: "he" | "en") => [...new Set(codeList(list).m
 
 export async function checkTrip(
   http: Http, t: CheckInput, lang: "he" | "en", sources: Sources, ev: SearchEvents & { progress?(msg: string): void; step?(done: number, total: number, label: string): void },
+  opts: { fallback?: boolean } = {},
 ): Promise<CheckResult> {
   const searcher = createSearcher(http, lang, sources, ev, { rules: t.rules, previous: t.lastPrices });
   const time = new Date().toISOString();
@@ -57,6 +59,8 @@ export async function checkTrip(
     all.push(...outbound, ...inbound);
     const combos = bestCombos(outbound, inbound, t.simple.oneWay);
     best = combos[0] ? Math.round(combos[0].total) : null;
+    // Nothing under the rules: look just outside them, so the answer is never a bare "no flights".
+    if (best == null && opts.fallback) simpleSaved.fallback = await fallbackFor(searcher, L, outbound, inbound, t.simple.oneWay, ev);
     const outKey = `${places(t.simple.from, lang)}${arrowOf(lang)}${places(t.simple.to, lang)}`;
     const backKey = `${places(t.simple.to, lang)}${arrowOf(lang)}${places(t.simple.from, lang)}`;
     const minBy = (l: Offer[]) => l.reduce<Offer | null>((m, o) => (!m || o.totalUsd < m.totalUsd ? o : m), null);
@@ -86,4 +90,24 @@ export async function checkTrip(
     snapshot: snapshotOf(snapLegs, byCity, dest, all),
     dropped: searcher.dropped(),
   };
+}
+
+type Searcher = ReturnType<typeof createSearcher>;
+type Legs = ReturnType<typeof simpleLegs>;
+
+/** Flights with a stop that "direct only" left out, and the same search to airports nearby. */
+async function fallbackFor(searcher: Searcher, L: Legs, outbound: Offer[], inbound: Offer[], oneWay: boolean, ev: { progress?(msg: string): void }): Promise<Fallback> {
+  const so = searcher.stopped(L.out.from, L.out.to), si = L.back ? searcher.stopped(L.back.from, L.back.to) : [];
+  const withStops = bestCombos([...outbound, ...so], [...inbound, ...si], oneWay)[0];
+  const alts = nearbyAirports(L.out.to).filter((a) => !L.out.from.includes(a.code));
+  const nearby = (await Promise.all(alts.map(async (a) => {
+    ev.progress?.(a.code);
+    const [o, b] = await Promise.all([
+      searcher.legs(L.out.from, [a.code], L.out.dates, L.out.pax),
+      L.back ? searcher.legs([a.code], L.back.to, L.back.dates, L.back.pax) : Promise.resolve([] as Offer[]),
+    ]);
+    const c = bestCombos(o, b, oneWay)[0];
+    return c ? { code: a.code, km: a.km, best: Math.round(c.total) } : null;
+  }))).filter((x): x is Fallback["nearby"][number] => x != null).sort((a, b) => a.best - b.best);
+  return { stops: { best: withStops ? Math.round(withStops.total) : null, count: so.length + si.length }, nearby };
 }

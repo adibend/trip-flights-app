@@ -578,3 +578,11 @@ html, body { overflow-x: clip; }
 .em-times > span { font-weight: 600; }
 .em-times .seg.big { background: var(--surface-0); }
 .em-times .seg.big { grid-template-columns: repeat(3, 1fr); }
+
+/* No direct flights: what was found just outside the trip's rules */
+#sec-nodirect .alt-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+#sec-nodirect .alt-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#sec-nodirect .alt-row .price { font-weight: 700; }
+#sec-nodirect .sub-h { margin-top: 12px; }
+#sec-nodirect .alt-row.stack { flex-direction: column; align-items: stretch; }
+#sec-nodirect .alt-row.stack button { width: 100%; }

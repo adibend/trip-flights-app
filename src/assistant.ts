@@ -1,7 +1,7 @@
 // Trip assistant: the user describes a trip in their own words (any language); the AI turns it
 // into the app's trip form, which the user checks before searching. Nothing is booked or searched.
 import type { Http } from "./http";
-import { AIRPORTS, parsePlaces } from "./airports";
+import { AIRPORTS, REGIONS, parsePlaces } from "./airports";
 import { askModel, AiError, type AiConfig } from "./ai";
 import { defaultMulti, newGroup, validateMulti, type Group, type MultiTrip } from "./groups";
 import { defaultSimple, validateSimple, type SimpleTrip } from "./simple";
@@ -46,6 +46,7 @@ export function buildTripPrompt(request: string, today: string, ctx?: AskContext
     "You turn a traveller's request (any language) into a trip form for a flight-search app. Do not invent prices.",
     `Today is ${today}. Resolve relative dates ("next summer", "in February") to real future dates (YYYY-MM-DD).`,
     "Use IATA airport codes; for a city with several airports give all of them comma-separated (London: LTN,LGW,STN,LHR).",
+    "For a region rather than a city (the Black Forest, Tuscany, the Dolomites...), give every airport that serves it, using the region list when it has it, and say in the summary which airports you chose.",
     'kind "simple": one group, from A to B and back. kind "group": several groups who fly separately, meet in a city, then fly on together to a final destination.',
     "When dates are a single day, use it as both from and to. If the user gives no return, set oneWay true. Default to direct flights only unless the user accepts stops.",
     "Write summary and questions in the same language as the request.",
@@ -58,7 +59,8 @@ export function buildTripPrompt(request: string, today: string, ctx?: AskContext
   const history = ctx?.turns.length
     ? `Conversation so far:\n${ctx.turns.map((x) => `${x.who === "user" ? "Traveller" : "You"}: ${x.text}`).join("\n")}\nThe trip as it stands now (the traveller may have edited it): ${JSON.stringify(ctx.current)}\n`
     : "";
-  const user = `${history}${history ? "New message from the traveller" : "Request"}: ${request}\nAirport catalog (other IATA codes are allowed too): ${catalog}`;
+  const regions = REGIONS.map((r) => `${r.en}: ${r.codes.join(",")}`).join("; ");
+  const user = `${history}${history ? "New message from the traveller" : "Request"}: ${request}\nAirport catalog (other IATA codes are allowed too): ${catalog}\nRegions: ${regions}`;
   return { system, user };
 }
 

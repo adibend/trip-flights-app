@@ -4,6 +4,14 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.5.0
+- No more "no flights found" when there are flights. When "direct flights only" finds nothing, the trip screen says so ("No direct flights to Basel on these dates") and shows what the search found just outside it: how many flights with one stop and from what price, with one tap to show them, and direct flights to airports within about two hours (e.g. Basel → Zurich, Strasbourg, Karlsruhe), each with its price and "Add to the search".
+- Regions by name: typing or picking "Black Forest", "Tuscany", "Dolomites", "Lake Garda", "Tyrol", "Swiss Alps" and more (in Hebrew too) searches every airport that serves the region. Plan with AI does the same and says which airports it chose.
+- 14 more airports in the pickers (Stuttgart, Karlsruhe/Baden-Baden, Strasbourg, Innsbruck, Verona, Bolzano, Nuremberg, Memmingen and others).
+- A code that isn't in the airport list gets a "check the code" note in the new-trip steps before the search runs.
+- The admin's activity log says why a search had no price: "no flights (0 direct, 14 with a stop from $620; nearby ZRH $410)".
+- Tests: flights with a stop and nearby airports when nothing is direct, no extra searches when there are direct flights or in background checks, regions, distances, and the whole flow on the workbench (Basel → Zurich offered, one tap brings the flights via Vienna).
+
 ## v2.4.0
 - Price drop emails, for the web app, iPhone and Android alike: on a trip's Price screen (or the last step of a new trip), "Email me when the price drops", checked once, twice or 3 times a day (around 07:40, 13:40 and 19:40 Israel time). The server checks and sends from the admin's Gmail; the first check sends a "now watching" email with the price, then only real drops do. No need to keep the phone on.
 - Each email is in the trip's language, says the cheapest price and what dropped, links back to the trip and says how to stop.

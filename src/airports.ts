@@ -29,6 +29,20 @@ const RAW: [string, string, string, string, string][] = [
   ["HAM", "Hamburg", "המבורג", "Hamburg", "Germany"],
   ["CGN", "Cologne", "קלן", "Cologne Bonn", "Germany"],
   ["DTM", "Dortmund", "דורטמונד", "Dortmund", "Germany"],
+  ["STR", "Stuttgart", "שטוטגרט", "Stuttgart", "Germany"],
+  ["FKB", "Karlsruhe", "קרלסרוהה", "Karlsruhe/Baden-Baden", "Germany"],
+  ["NUE", "Nuremberg", "נירנברג", "Nuremberg", "Germany"],
+  ["FMM", "Memmingen", "ממינגן", "Memmingen", "Germany"],
+  ["FDH", "Friedrichshafen", "פרידריכסהפן", "Lake Constance", "Germany"],
+  ["SXB", "Strasbourg", "שטרסבורג", "Strasbourg", "France"],
+  ["LUX", "Luxembourg", "לוקסמבורג", "Findel", "Luxembourg"],
+  ["INN", "Innsbruck", "אינסברוק", "Innsbruck", "Austria"],
+  ["VRN", "Verona", "ורונה", "Villafranca", "Italy"],
+  ["BZO", "Bolzano", "בולצאנו", "Bolzano", "Italy"],
+  ["TRN", "Turin", "טורינו", "Caselle", "Italy"],
+  ["GOA", "Genoa", "גנואה", "Cristoforo Colombo", "Italy"],
+  ["PMO", "Palermo", "פלרמו", "Falcone-Borsellino", "Italy"],
+  ["FAO", "Faro", "פארו", "Faro", "Portugal"],
   ["VIE", "Vienna", "וינה", "Schwechat", "Austria"],
   ["SZG", "Salzburg", "זלצבורג", "Salzburg", "Austria"],
   ["ZRH", "Zurich", "ציריך", "Zurich", "Switzerland"],
@@ -152,6 +166,38 @@ export function cityEntries(lang: "he" | "en"): { label: string; codes: string[]
 }
 
 /**
+ * Regions people ask for by name ("Black Forest", "טוסקנה"): each stands for the airports that
+ * serve it, so a search covers all of them instead of guessing one.
+ */
+export const REGIONS: { en: string; he: string; names: string[]; codes: string[] }[] = [
+  { en: "Black Forest", he: "היער השחור", names: ["black forest", "schwarzwald", "יער שחור", "היער השחור", "שוורצוולד"], codes: ["BSL", "ZRH", "STR", "SXB", "FKB"] },
+  { en: "Tuscany", he: "טוסקנה", names: ["tuscany", "toscana", "טוסקנה"], codes: ["FLR", "PSA", "BLQ"] },
+  { en: "Dolomites", he: "הדולומיטים", names: ["dolomites", "dolomiti", "דולומיטים", "הדולומיטים"], codes: ["VCE", "TSF", "VRN", "INN", "BZO"] },
+  { en: "Lake Garda", he: "אגם גארדה", names: ["lake garda", "garda", "אגם גארדה", "גארדה"], codes: ["VRN", "BGY", "VCE"] },
+  { en: "Lake Como", he: "אגם קומו", names: ["lake como", "como", "אגם קומו"], codes: ["MXP", "BGY", "LIN"] },
+  { en: "Alsace", he: "אלזס", names: ["alsace", "אלזס"], codes: ["SXB", "BSL", "FKB"] },
+  { en: "Swiss Alps", he: "האלפים השוויצריים", names: ["swiss alps", "switzerland", "שוויץ", "האלפים השוויצריים", "האלפים השוויצרים"], codes: ["ZRH", "GVA", "BSL"] },
+  { en: "Tyrol", he: "טירול", names: ["tyrol", "tirol", "austrian alps", "טירול", "האלפים האוסטריים"], codes: ["INN", "SZG", "MUC", "FMM"] },
+  { en: "Bavaria", he: "בוואריה", names: ["bavaria", "bayern", "בוואריה"], codes: ["MUC", "NUE", "FMM"] },
+  { en: "Provence", he: "פרובנס", names: ["provence", "פרובנס"], codes: ["MRS", "NCE"] },
+  { en: "Amalfi Coast", he: "חוף אמאלפי", names: ["amalfi", "amalfi coast", "אמאלפי", "חוף אמאלפי"], codes: ["NAP"] },
+  { en: "Sicily", he: "סיציליה", names: ["sicily", "sicilia", "סיציליה"], codes: ["CTA", "PMO"] },
+  { en: "Crete", he: "כרתים", names: ["crete", "כרתים"], codes: ["HER", "CHQ"] },
+  { en: "Transylvania", he: "טרנסילבניה", names: ["transylvania", "טרנסילבניה"], codes: ["CLJ", "SBZ", "OTP"] },
+  { en: "Algarve", he: "אלגרבה", names: ["algarve", "אלגרבה"], codes: ["FAO"] },
+];
+
+/** The region a typed name stands for, if any. */
+export function regionOf(text: string) {
+  const t = text.trim().toLowerCase();
+  return t ? REGIONS.find((r) => r.names.includes(t) || r.en.toLowerCase() === t || r.he === text.trim()) : undefined;
+}
+
+/** Region entries for the place pickers: "Black Forest · region (BSL,ZRH,STR,SXB,FKB)". */
+export const regionEntries = (lang: "he" | "en") =>
+  REGIONS.map((r) => ({ label: `${r[lang]} · ${lang === "he" ? "אזור" : "region"} (${r.codes.join(",")})`, codes: r.codes }));
+
+/**
  * Turns whatever the user typed or picked into airport codes:
  * "WAW", "Warsaw", "ורשה", "Warsaw · WAW (Chopin)", "Warsaw · all airports (WAW,WMI)", "waw, wmi".
  */
@@ -167,6 +213,11 @@ export function parsePlaces(text: string): string[] {
     if (!part || part.includes("·")) continue; // leftover label text of a picked entry
     if (/^[A-Za-z]{3}$/.test(part)) {
       out.push(part.toUpperCase());
+      continue;
+    }
+    const region = regionOf(part);
+    if (region) {
+      out.push(...region.codes);
       continue;
     }
     const lower = part.toLowerCase();

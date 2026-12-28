@@ -21,6 +21,8 @@ Tap **Search prices now** (in the Android app). The app asks Google Flights, Wiz
 - If a price moved more than 5% since the last check, the app checks it again before keeping it. A jump that isn't confirmed is marked ⚠.
 
 ## Read the results
+- **No direct flights?** The trip screen says so and shows what was found just outside your rules: flights with one stop (one tap shows them) and direct flights to airports within about two hours, each with its price and *Add to the search*.
+- **Regions**: type a region instead of a city (Black Forest, Tuscany, Dolomites, Tyrol…) to search every airport that serves it.
 - **3 options to choose from**: the cheapest, a direct-both-ways option (if the cheapest isn't direct), and the best price on other dates. Each card shows how much more it costs than the cheapest. **Book** opens that exact flight on the airline or Google Flights.
 - **Price by date** (simple trips): the cheapest price for each day; ★ marks the cheapest day.
 - **Route map** (meeting-city trips): the three best alternatives on a map, one color each, with their totals and the time of the check. Flights home are dashed.

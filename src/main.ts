@@ -11,7 +11,7 @@ import {
   type Group, type LegKind, type MultiTrip, type Plan, type PlanLeg, type Rejection,
 } from "./groups";
 import { routeMap, type MapPlace, type MapRoute } from "./map";
-import { AIRPORTS, airport, airportLabel, cityEntries, parsePlaces } from "./airports";
+import { AIRPORTS, airport, airportLabel, cityEntries, parsePlaces, regionEntries } from "./airports";
 import { bestCombos, cheapestByDate, codeList, defaultSimple, threeChoices, topOffers, validateSimple, type Choice, type Combo, type SimpleSaved, type SimpleTrip } from "./simple";
 import { CURRENCIES, fetchRates, getCurrency, getRates, setCurrency, setRates, type Currency } from "./currency";
 import { BUILD, VERSION, checkForUpdate, type UpdateInfo } from "./update";
@@ -321,7 +321,7 @@ function placeValue(list: string): string {
   const cs = codeList(list);
   if (!cs.length) return "";
   const lang = getLang();
-  const city = cityEntries(lang).find((c) => c.codes.length === cs.length && c.codes.every((x) => cs.includes(x)));
+  const city = [...regionEntries(lang), ...cityEntries(lang)].find((c) => c.codes.length === cs.length && c.codes.every((x) => cs.includes(x)));
   if (city) return city.label;
   if (cs.length === 1 && airport(cs[0])) return airportLabel(airport(cs[0])!, lang);
   return cs.join(", ");
@@ -329,7 +329,7 @@ function placeValue(list: string): string {
 
 function placeDatalist(): string {
   const lang = getLang();
-  const opts = [...cityEntries(lang).map((c) => c.label), ...AIRPORTS.map((a) => airportLabel(a, lang))];
+  const opts = [...regionEntries(lang).map((c) => c.label), ...cityEntries(lang).map((c) => c.label), ...AIRPORTS.map((a) => airportLabel(a, lang))];
   return `<datalist id="dl-places">${opts.map((o) => `<option value="${esc(o)}"></option>`).join("")}</datalist>`;
 }
 
@@ -421,7 +421,7 @@ function tripScreen(): string {
 }
 
 // ---------------------------------------------------------------- start screen and new-trip wizard
-interface Wiz { step: 1 | 2 | 3; from: string; to: string; oneWay: boolean; depart: string; ret: string; flex: boolean; pax: number; direct: boolean; email: boolean; month: string; err: string }
+interface Wiz { step: 1 | 2 | 3; from: string; to: string; oneWay: boolean; depart: string; ret: string; flex: boolean; pax: number; direct: boolean; email: boolean; month: string; err: string; unknownOk?: string }
 let wiz: Wiz | null = null;
 const POPULAR = ["London", "Rome", "Athens", "Budapest", "Barcelona", "Paris"];
 const isoAdd = (iso: string, days: number) => new Date(Date.parse(iso + "T12:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
@@ -534,7 +534,14 @@ function wizardNext() {
     w.to = readPlace("wiz-to") || "";
     if (!codeList(w.to).length || !codeList(w.from).length) w.err = t("errPlaces");
     else if (codeList(w.from).some((c) => codeList(w.to).includes(c))) w.err = t("errSamePlace");
-    else w.step = 2;
+    else {
+      // A code we don't know may be a typo: say so once, and go on if they press Next again.
+      const unknown = [...codeList(w.from), ...codeList(w.to)].filter((c) => !airport(c)).join(", ");
+      if (unknown && w.unknownOk !== unknown) {
+        w.err = t("wizUnknown", { codes: unknown });
+        w.unknownOk = unknown;
+      } else w.step = 2;
+    }
   } else if (w.step === 2) {
     if (!w.depart || (!w.oneWay && !w.ret)) w.err = t(w.depart ? "wizPickReturn" : "wizPickDepart");
     else w.step = 3;
@@ -1037,8 +1044,27 @@ function simpleView(): string {
   ${res ? `<section class="card"><h2>${t("allOptions")}</h2>${optionsList(t("outbound"), topOffers(res.outbound, 8))}${s.oneWay ? "" : optionsList(t("inbound"), topOffers(res.inbound, 8))}</section>` : ""}
   ${codeList(s.to).length ? `<section class="card"><h2>${t("checkSites")}</h2>${siteLinks()}</section>` : ""}`;
   return `
+  ${res && !combos.length ? noDirectCard(res) : ""}
   ${res ? optionsCard(threeChoices(res.outbound, res.inbound, s.oneWay)) : ""}
   ${moreBlock(more, t("moreSimple"))}`;
+}
+
+/** Nothing matched the rules: say what was found just outside them, with one tap to use it. */
+function noDirectCard(res: SimpleSaved): string {
+  const tr = trip();
+  const fb = res.fallback;
+  const to = places(tr.simple.to);
+  const direct = tr.rules.directOnly;
+  const stops = fb && direct && fb.stops.best != null
+    ? `<div class="alt-row stack"><div><b>${t("fbStops", { n: fb.stops.count, price: usd(fb.stops.best) })}</b></div>
+       <button class="primary" id="fb-stops">${t("fbShowStops")}</button></div>` : "";
+  const near = fb?.nearby.length
+    ? `<h3 class="sub-h">${t(direct ? "fbNearbyDirect" : "fbNearby")}</h3>${fb.nearby.map((n) => `<div class="alt-row"><div><b>${esc(place(n.code))} (${n.code})</b>
+       <small class="muted">${t("fbKm", { km: n.km, to })}</small></div><span class="price">${usd(n.best)}</span>
+       <button class="ghost" data-near="${n.code}">${t("fbAdd")}</button></div>`).join("")}` : "";
+  const none = !stops && !near ? `<p class="muted">${t(fb ? "fbNothing" : "noneSimple")}</p>` : "";
+  return `<section class="card" id="sec-nodirect"><h2>${t(direct ? "fbNoDirect" : "fbNoFlights", { to })}</h2>${stops}${near}${none}
+    ${codeList(tr.simple.to).length ? `<p class="muted small">${t("fbSites")}</p>${siteLinks()}` : ""}</section>`;
 }
 
 function optionsCard(choices: Choice[]): string {
@@ -2178,6 +2204,19 @@ function bind() {
     el.onpointerdown = show;
     el.onpointerleave = () => tip && (tip.hidden = true);
   });
+  const fbStops = document.getElementById("fb-stops");
+  if (fbStops) fbStops.onclick = () => {
+    const tr = trip();
+    tr.rules = { ...tr.rules, directOnly: false, maxStops: Math.max(1, tr.rules.maxStops) };
+    persist();
+    void runSearch();
+  };
+  document.querySelectorAll<HTMLButtonElement>("[data-near]").forEach((b) => (b.onclick = () => {
+    const tr = trip();
+    tr.simple = { ...tr.simple, to: [...new Set([...codeList(tr.simple.to), b.dataset.near!])].join(",") };
+    persist();
+    void runSearch();
+  }));
   const share = document.getElementById("share");
   if (share) share.onclick = async () => {
     const r = await shareText(trip().name || defaultName(trip()), shareSummary());
@@ -2283,11 +2322,17 @@ async function runSearch() {
         state.prog = { ...(state.prog ?? { start: Date.now(), last: "" }), done, total, last: label ? (trip().kind === "group" ? cityOfName(label) : label) : state.prog?.last ?? "" };
         render();
       },
-    });
+    }, { fallback: true });
     if (tr.kind === "simple") {
       const n = (r.simpleSaved?.outbound.length ?? 0) + (r.simpleSaved?.inbound.length ?? 0);
-      state.summary = r.best != null ? t("doneSimple", { n }) : t("noneSimple");
-      logEvent("search", `${tr.name || defaultName(tr)}: ${r.best != null ? `cheapest $${Math.round(r.best)}` : "no flights"} (${Math.round((Date.now() - (state.prog?.start ?? Date.now())) / 1000)}s)`);
+      const fb = r.simpleSaved?.fallback;
+      state.summary = r.best != null ? t("doneSimple", { n }) : fb && (fb.stops.best != null || fb.nearby.length) ? t("fbSummary") : t("noneSimple");
+      // The log says why there was no price: what the rules left out and what was found nearby.
+      const why = fb ? [
+        tr.rules.directOnly ? `0 direct, ${fb.stops.count} with a stop${fb.stops.best != null ? ` from $${fb.stops.best}` : ""}` : "",
+        fb.nearby.length ? `nearby ${fb.nearby.map((x) => `${x.code} $${x.best}`).join(", ")}` : "nearby: none",
+      ].filter(Boolean).join("; ") : "";
+      logEvent("search", `${tr.name || defaultName(tr)}: ${r.best != null ? `cheapest $${Math.round(r.best)}` : `no flights${why ? ` (${why})` : ""}`} (${Math.round((Date.now() - (state.prog?.start ?? Date.now())) / 1000)}s)`);
       say(state.summary);
     } else {
       const ok = r.multiSaved?.plans.filter((p) => p.complete).length ?? 0;
@@ -2556,4 +2601,5 @@ if (workbench()) (window as unknown as { __tf: unknown }).__tf = {
   trips: () => state.trips.map((x) => ({ id: x.id, name: x.name, to: x.simple.to, emailAlerts: x.x.emailAlerts, emailPerDay: x.x.emailPerDay })),
   active: () => state.activeId,
   open: () => { state.screen = "trip"; state.tab = "flights"; render(); },
+  home: () => { state.screen = "home"; render(); },
 };

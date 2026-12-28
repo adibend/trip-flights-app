@@ -93,6 +93,7 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
   const cache = new Map<string, Promise<Offer[]>>();
   const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const fetchedAt = new Date().toISOString();
+  const withStops = new Map<string, Offer[]>();
 
   const guarded = async (src: Source, fn: () => Promise<Offer[]>): Promise<Offer[]> => {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -171,13 +172,22 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
         verified("ryanair", from, to, d, pax, async () => (await all()).filter((o) => o.depDate === d),
           async () => (await searchRyanair(http, from, to, [d], pax, lang)).filter((o) => o.depDate === d)))));
     }
-    const found = (await Promise.all(jobs)).flat().filter((o) => passesRules(o, rules));
-    return mergeSources(found);
+    const all = (await Promise.all(jobs)).flat();
+    // Flights left out only because they have stops are kept aside, so an empty "direct only"
+    // search can still say "none direct, but N with a stop from $X".
+    const loose = { ...rules, directOnly: false, maxStops: Math.max(1, rules.maxStops) };
+    const aside = all.filter((o) => !passesRules(o, rules) && passesRules(o, loose));
+    if (aside.length) withStops.set(`${from}-${to}`, [...(withStops.get(`${from}-${to}`) ?? []), ...aside]);
+    return mergeSources(all.filter((o) => passesRules(o, rules)));
   };
 
   /** Every from x to pair over the dates. */
   const legs = async (froms: string[], tos: string[], dates: string[], pax: number): Promise<Offer[]> =>
     (await Promise.all(froms.flatMap((f) => tos.map((t) => route(f, t, dates, pax))))).flat();
 
-  return { legs, dropped: () => [...off].map((s) => NAMES[s]), observed: () => observed };
+  /** Flights with a stop that the rules left out, for the same from x to pairs. */
+  const stopped = (froms: string[], tos: string[]): Offer[] =>
+    mergeSources(froms.flatMap((f) => tos.flatMap((t) => withStops.get(`${f}-${t}`) ?? [])));
+
+  return { legs, stopped, dropped: () => [...off].map((s) => NAMES[s]), observed: () => observed };
 }
