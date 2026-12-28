@@ -53,9 +53,7 @@ async function send(m: Mail) {
 }
 
 async function rescue(email: string, name: string, lang: "he" | "en", trip: WatchTrip) {
-  // 1. "I noticed": sent first, so the person knows someone is on it.
-  await send(noticeMail(email, name, trip, lang, APP_URL));
-  // 2. The same trip, searched again with everything the app does now (stops, airports nearby).
+  // 1. The same trip, searched again with everything the app does now (stops, airports nearby).
   const why: string[] = [];
   const ev = { blocked: (src: string, m: string) => why.push(`${src} blocked: ${m}`), failed: (src: string, m: string) => why.push(`${src} failed: ${m}`) };
   let r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, ev, { fallback: true });
@@ -66,9 +64,16 @@ async function rescue(email: string, name: string, lang: "he" | "en", trip: Watc
     r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, ev, { fallback: true });
     found = whatWeFound(trip, r);
   }
-  // 3. What was found.
+  // 2. Only a real answer reaches the person: "I noticed you searched…", then what was found.
+  // "Nothing" from the server can be Google answering it empty, so that goes to the admin only.
   const m = fixMail(email, name, trip, found, lang, APP_URL);
-  await send(m);
+  if (found.kind !== "nothing") {
+    await send(noticeMail(email, name, trip, lang, APP_URL));
+    await new Promise((res) => setTimeout(res, 20_000));
+    await send(m);
+  } else {
+    await mail.sendMail({ from: `"Trip Flights" <${env.GMAIL_USER}>`, to: ADMIN, subject: `Trip Flights: rescue found no answer (not sent to the user)`, text: `${email}\n${trip.name}\n\nThe search again found nothing, which from the server can mean Google answered it empty. Nothing was sent to the user; it will be tried again tomorrow.\n\n${m.text}` });
+  }
   // Diagnostics with no personal data (for the public run log): what each search returned.
   const fb = r.simpleSaved?.fallback;
   const diag = `${r.simpleSaved?.outbound.length ?? 0} out / ${r.simpleSaved?.inbound.length ?? 0} back offers; with a stop ${fb?.stops.count ?? "-"}; nearby ${fb?.nearby.map((n) => `${n.code} $${n.best}`).join(", ") || "none"}; ${why.slice(0, 6).join(" | ") || "no source errors"}`;
@@ -84,7 +89,7 @@ if (SAMPLE) {
     simple: { from: "TLV", to: "BSL", departFrom: d(60), departTo: d(62), oneWay: false, returnFrom: d(67), returnTo: d(69), pax: 2 },
   };
   const o = await rescue("traveller@example.com", "דנה", "he", trip);
-  summary(`- sample case: ${o.found.kind} · both emails sent to the admin\n- ${o.diag}`);
+  summary(`- sample case: ${o.found.kind} · ${o.found.kind === "nothing" ? "nothing sent to the user; a note to the admin" : "both emails sent to the admin"}\n- ${o.diag}`);
   report.push(`Sample (Tel Aviv → Basel): ${o.found.kind} · "${o.subject}"`);
   done++;
 } else {
@@ -105,7 +110,7 @@ if (SAMPLE) {
       if (LIVE && prev?.searchTime === c.time) { summary(`- ${anon(c.email)}: already rescued`); continue; }
       const lang = user.lang === "en" ? "en" : "he";
       const o = await rescue(c.email, String(user.name ?? ""), lang, trip);
-      if (LIVE) {
+      if (LIVE && o.found.kind !== "nothing") {
         await ref.set({ uid: c.uid, tripId: trip.id, email: c.email, searchTime: c.time, found: o.found.kind, sentAt: FieldValue.serverTimestamp() });
         await db.collection("logs").add({ time: new Date().toISOString(), uid: c.uid, email: c.email, build: 0, kind: "alert", message: `Rescue: ${c.tripName}: ${o.found.kind} · emailed "${o.subject}"`.slice(0, 500) });
       }
