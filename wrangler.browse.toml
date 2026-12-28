@@ -1,0 +1,10 @@
+# Test server for the browser probe (.github/workflows/browse-probe.yml): a real browser on
+# Cloudflare's free plan (10 browser minutes a day) tries to read Kayak, Skyscanner and Google prices.
+name = "trip-flights-browse"
+main = "worker/browse.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+browser = { binding = "BROWSER" }
+
+[observability]
+enabled = true

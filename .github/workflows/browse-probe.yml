@@ -1,0 +1,68 @@
+# Can a real browser on Cloudflare's free plan (Browser Run, 10 minutes a day) read prices from
+# Kayak, Skyscanner and Google Flights? 3 rounds a day, 8 tries each (3 without a browser).
+# Results go to the browse-results branch (browse.jsonl, README.md); screenshots are kept as
+# a run artifact for 14 days. Gate: 90% success for a site and way over 5 days.
+name: Browser probe
+
+on:
+  schedule:
+    - cron: "23 5,11,17 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/browse-probe.yml", "worker/browse.js", "wrangler.browse.toml", "scripts/browse-probe.mjs"]
+
+concurrency:
+  group: browse
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BROWSE_URL: https://trip-flights-browse.adibend.workers.dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Deploy the test server
+        run: npx --yes wrangler@4 deploy -c wrangler.browse.toml
+      - name: One-time probe key (a fresh secret every run)
+        run: |
+          key=$(openssl rand -hex 24)
+          echo "::add-mask::$key"
+          echo "PROBE_KEY=$key" >> "$GITHUB_ENV"
+          printf '%s' "$key" | npx --yes wrangler@4 secret put PROBE_KEY --name trip-flights-browse
+          for i in $(seq 1 20); do curl -s "$BROWSE_URL/health" | grep -q '"browse":true' && break; sleep 10; done
+          sleep 15
+      - name: Probe
+        run: OUT="$PWD/browse-new.jsonl" SHOTS="$PWD/shots" node scripts/browse-probe.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: browse-shots-${{ github.run_id }}
+          path: shots
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Keep the results and report
+        run: |
+          git fetch origin browse-results:browse-results 2>/dev/null || true
+          mkdir -p ../store
+          git show browse-results:browse.jsonl > ../store/browse.jsonl 2>/dev/null || true
+          touch ../store/browse.jsonl browse-new.jsonl
+          cat browse-new.jsonl >> ../store/browse.jsonl
+          node scripts/browse-report.mjs ../store/browse.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+          cd ../store
+          git init -q && git checkout -q -b browse-results
+          node "$GITHUB_WORKSPACE/scripts/browse-report.mjs" browse.jsonl > README.md
+          git add browse.jsonl README.md
+          git -c user.name="probe" -c user.email="probe@users.noreply.github.com" commit -qm "Browser probe $(date -u +%FT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" browse-results
