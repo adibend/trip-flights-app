@@ -16,8 +16,7 @@ adb exec-out screencap -p > "$OUT/screen-en.png"
 adb shell pidof "$PKG" >/dev/null || fail "app process died"
 
 # Switch to Hebrew in the account menu and check the UI follows.
-tap_text "Account" ui-en.xml || fail "account button not found"
-wait_for_text "Settings" ui-acct.xml || fail "account menu did not open"
+open_menu "Account" "Settings" ui-acct.xml || fail "account menu did not open"
 tap_visible "עברית" || fail "language button not found"
 wait_for_text "לאן טסים" ui-he.xml || fail "Hebrew UI did not render"
 adb exec-out screencap -p > "$OUT/screen-he.png"
@@ -31,8 +30,7 @@ wait_for_text "לאן טסים" ui-he-relaunch.xml || fail "language choice not 
 
 # Back to English, then plan a simple trip like a new user: London, two dates on the calendar,
 # travellers, and the search runs by itself.
-tap_text "חשבון" ui-he-relaunch.xml || fail "account button not found (Hebrew)"
-wait_for_text "הגדרות" ui-acct-he.xml || fail "account menu did not open (Hebrew)"
+open_menu "חשבון" "הגדרות" ui-acct-he.xml || fail "account menu did not open (Hebrew)"
 tap_visible "English" || fail "English button not found"
 wait_for_text "where to?" ui-en2.xml || fail "English UI after switching back"
 tap_visible "Close" || true   # close the account menu

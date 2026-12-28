@@ -66,6 +66,20 @@ for n in root.iter("node"):
 PY
 }
 
+open_menu() { # $1 = button text, $2 = text that shows once it opened, $3 = dump name
+  # Right after a (re)start the screen can still re-render under the tap: try a few times.
+  for i in $(seq 1 6); do
+    dump "$3"
+    grep -q "$2" "$OUT/$3" 2>/dev/null && return 0 # opened late from the last tap
+    tap_text "$1" "$3"
+    sleep 2
+    dump "$3"
+    grep -q "$2" "$OUT/$3" 2>/dev/null && return 0
+    sleep 3
+  done
+  return 1
+}
+
 fill_after() { # taps the first text field after the node with text $1 (in dump $2) and types $3
   local pos
   pos=$(python3 - "$OUT/$2" "$1" <<'PY'
