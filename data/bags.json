@@ -252,7 +252,7 @@
       "source": "https://www.israir.co.il",
       "priceSource": "https://www.globes.co.il/news/article.aspx?did=1001511097",
       "checkedAt": "2026-12-28",
-      "status": "press",
+      "status": "auto",
       "free": {
         "en": "Personal item",
         "he": "פריט אישי"
@@ -276,8 +276,8 @@
           "bags": [
             30
           ],
-          "min": 65,
-          "max": 65
+          "min": 80,
+          "max": 80
         },
         {
           "bags": [
