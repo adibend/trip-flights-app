@@ -96,7 +96,7 @@ export function compose(u: WatchUser, trip: WatchTrip, best: number | null, prev
 export async function watchTrip(
   http: Http, u: WatchUser, trip: WatchTrip, prev: WatchState | null, now: Date, appUrl: string, th: Thresholds = DEFAULT_THRESHOLDS,
 ): Promise<WatchOutcome> {
-  const r = await checkTrip(http, trip, u.lang, DEFAULT_SOURCES, { blocked() {}, failed() {} });
+  const r = await checkTrip(http, trip, u.lang, DEFAULT_SOURCES, { blocked() {}, failed() {} }, { avia: http });
   const first = !prev?.snapshot;
   const alerts = first ? [] : compareSnapshots(prev!.snapshot, r.snapshot, th);
   const prevBest = prev?.best ?? null;

@@ -315,6 +315,13 @@ function searchHttp(): Http {
   webHttp ??= relayHttp(AI_URL, async () => ({ authorization: `Bearer ${await (await cloud()).idToken()}` }));
   return webHttp;
 }
+/** Aviasales always goes through the server (it adds the token), on the phone too: signed-in users only. */
+let aviaRelay: Http | null = null;
+function aviaHttp(): Http | undefined {
+  if (!AI_URL || !state.profile) return undefined;
+  aviaRelay ??= relayHttp(AI_URL, async () => ({ authorization: `Bearer ${await (await cloud()).idToken()}` }));
+  return aviaRelay;
+}
 
 async function openUrl(url: string) {
   if (isNative()) await Browser.open({ url });
@@ -1504,7 +1511,7 @@ function table(all: Row[]): string {
   return `<div class="table-wrap"><table>${head}${body}</table></div>`;
 }
 
-const SRC_NAME: Record<string, string> = { google: "Google", wizz: "Wizz", ryanair: "Ryanair" };
+const SRC_NAME: Record<string, string> = { google: "Google", wizz: "Wizz", ryanair: "Ryanair", aviasales: "Aviasales" };
 
 /** Per person, the price as quoted with its rate and date, other sources and the check time. */
 function priceNote(o: Offer): string {
@@ -1513,6 +1520,7 @@ function priceNote(o: Offer): string {
   if (q && q.currency !== "USD") bits.push(`${q.amount.toFixed(2)} ${q.currency} × ${q.usdRate.toFixed(4)} (${shortDate(q.rateDate)}.${q.rateDate.slice(2, 4)})`);
   if (o.alsoAt?.length) bits.push(`${t("alsoAt")} ${o.alsoAt.map((a) => `${SRC_NAME[a.source]} ${usd(a.totalUsd)}`).join(", ")}`);
   if (o.fetchedAt) bits.push(`${t("checked")} ${fmtTime(o.fetchedAt)}`);
+  if (o.source === "aviasales") bits.push(t("aviaSeen"));
   return `<span class="note">${o.unverified ? `<b class="warn">⚠ ${t("unverified")}</b> · ` : ""}${bits.map(esc).join(" · ")}</span>`;
 }
 
@@ -2024,7 +2032,8 @@ function sourcesLine(): string {
   return `<div class="sources">
       <label><input type="checkbox" data-src="google" ${state.sources.google ? "checked" : ""}> Google Flights</label>
       <label><input type="checkbox" data-src="wizz" ${state.sources.wizz ? "checked" : ""}> Wizz Air</label>
-      <label><input type="checkbox" data-src="ryanair" ${state.sources.ryanair ? "checked" : ""}> Ryanair</label></div>`;
+      <label><input type="checkbox" data-src="ryanair" ${state.sources.ryanair ? "checked" : ""}> Ryanair</label>
+      <label><input type="checkbox" data-src="aviasales" ${state.sources.aviasales ? "checked" : ""}> Aviasales</label></div>`;
 }
 
 function searchPanel(): string {
@@ -2497,7 +2506,7 @@ async function runSearch() {
         state.prog = { ...(state.prog ?? { start: Date.now(), last: "" }), done, total, last: label ? (trip().kind === "group" ? cityOfName(label) : label) : state.prog?.last ?? "" };
         render();
       },
-    }, { fallback: true });
+    }, { fallback: true, avia: aviaHttp() });
     if (tr.kind === "simple") {
       const n = (r.simpleSaved?.outbound.length ?? 0) + (r.simpleSaved?.inbound.length ?? 0);
       const fb = r.simpleSaved?.fallback;

@@ -36,7 +36,9 @@ export function parseGoogleOffers(html: string, pax: number, bookUrl: string): (
   const js = m[1];
   const start = js.indexOf("data:");
   if (start < 0) throw new GoogleBlocked("no data in ds:1");
-  if (/data:\s*[^[]*errorHasStatus:\s*true/.test(js)) return [];
+  // Google says "error" for blocked server requests as often as for a route with no flights, so
+  // treat it as a refusal: it is retried, and if it stays, reported (the other sources still answer).
+  if (/data:\s*[^[]*errorHasStatus:\s*true/.test(js)) throw new GoogleBlocked("Google answered with an error page");
   const data = balancedArray(js, js.indexOf("[", start));
   if (!data) throw new GoogleBlocked("results data cut short");
   const payload = JSON.parse(data);

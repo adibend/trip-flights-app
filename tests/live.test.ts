@@ -119,7 +119,7 @@ describe.skipIf(!process.env.LIVE)("live sites", () => {
     const r = await checkTrip(nodeHttp, {
       kind: "simple", multi: defaultMulti(), rules: DEFAULT_RULES, lastPrices: {},
       simple: { from: "TLV", to: "BSL", departFrom: ahead, departTo: ahead, oneWay: false, returnFrom: back, returnTo: back, pax: 2 },
-    }, "en", { google: true, wizz: true, ryanair: true }, { blocked() {}, failed() {} }, { fallback: true });
+    }, "en", { google: true, wizz: true, ryanair: true, aviasales: false }, { blocked() {}, failed() {} }, { fallback: true });
     const fb = r.simpleSaved?.fallback;
     const a = noFlightsAnswer(fb, true);
     console.log(`TLV-BSL direct only ${ahead}/${back}: best ${r.best}, fallback ${JSON.stringify(fb)}, answer ${JSON.stringify(a)}`);

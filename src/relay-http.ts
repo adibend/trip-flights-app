@@ -1,7 +1,7 @@
 import { DESKTOP_UA, type Http } from "./http";
 
 /** The flight sites the server's /relay reaches (worker/ai.js RELAY_HOSTS). */
-const RELAY_SITES = new Set(["www.google.com", "www.wizzair.com", "be.wizzair.com", "www.ryanair.com"]);
+const RELAY_SITES = new Set(["www.google.com", "www.wizzair.com", "be.wizzair.com", "www.ryanair.com", "api.travelpayouts.com"]);
 
 /**
  * The web app's way to the flight sites: each request goes through the AI server's /relay, which

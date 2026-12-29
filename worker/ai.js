@@ -66,7 +66,9 @@ const val = (f) => (f ? f.stringValue ?? (f.integerValue != null ? Number(f.inte
 // A browser may not read Google Flights, Wizz Air or Ryanair pages itself (CORS), so the web app sends
 // each search request here and this passes it on unchanged. Only signed-in users (or the scheduled
 // probe with RELAY_TEST_KEY), only the three flight sites, and a per-user cap per minute.
-export const RELAY_HOSTS = { "www.google.com": "/travel/flights", "www.wizzair.com": "/", "be.wizzair.com": "/", "www.ryanair.com": "/api/" };
+// Aviasales (Travelpayouts Data API) also goes through here: the token is added on the server and
+// never reaches the app.
+export const RELAY_HOSTS = { "www.google.com": "/travel/flights", "www.wizzair.com": "/", "be.wizzair.com": "/", "www.ryanair.com": "/api/", "api.travelpayouts.com": "/aviasales/v3/prices_for_dates" };
 const RELAY_PER_MINUTE = 40;
 const relayUse = new Map(); // uid -> [minute, count]; best effort, per server instance
 export function relayAllowed(target) {
@@ -103,6 +105,10 @@ async function relay(request, env) {
   if (!relayAllowed(req.url)) return json({ error: "host_not_allowed" }, 403);
   const headers = {};
   for (const [k, v] of Object.entries(req.headers || {})) if (PASS_HEADERS.includes(k.toLowerCase())) headers[k] = String(v);
+  if (new URL(req.url).hostname === "api.travelpayouts.com") {
+    if (!env.TRAVELPAYOUTS_TOKEN) return json({ status: 503, text: JSON.stringify({ error: "aviasales_not_configured" }), setCookie: [] });
+    headers["X-Access-Token"] = env.TRAVELPAYOUTS_TOKEN;
+  }
   const method = req.method === "POST" ? "POST" : "GET";
   const t0 = Date.now();
   const r = await fetch(req.url, { method, headers, body: method === "POST" ? String(req.body ?? "") : undefined, redirect: "follow" });

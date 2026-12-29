@@ -33,10 +33,10 @@ const places = (list: string, lang: "he" | "en") => [...new Set(codeList(list).m
 
 export async function checkTrip(
   http: Http, t: CheckInput, lang: "he" | "en", sources: Sources, ev: SearchEvents & { progress?(msg: string): void; step?(done: number, total: number, label: string): void },
-  opts: { fallback?: boolean; sleep?: (ms: number) => Promise<void> } = {},
+  opts: { fallback?: boolean; sleep?: (ms: number) => Promise<void>; avia?: Http } = {},
 ): Promise<CheckResult> {
   const failed = new Set<string>();
-  const searcher = createSearcher(http, lang, sources, { ...ev, failed: (src, reason) => { failed.add(src); ev.failed(src, reason); } }, { rules: t.rules, previous: t.lastPrices, sleep: opts.sleep });
+  const searcher = createSearcher(http, lang, sources, { ...ev, failed: (src, reason) => { failed.add(src); ev.failed(src, reason); } }, { rules: t.rules, previous: t.lastPrices, sleep: opts.sleep, avia: opts.avia });
   const time = new Date().toISOString();
   const byCity: Record<string, number> = {};
   const legs: Record<string, number> = {};

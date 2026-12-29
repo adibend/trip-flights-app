@@ -56,12 +56,12 @@ async function rescue(email: string, name: string, lang: "he" | "en", trip: Watc
   // 1. The same trip, searched again with everything the app does now (stops, airports nearby).
   const why: string[] = [];
   const ev = { blocked: (src: string, m: string) => why.push(`${src} blocked: ${m}`), failed: (src: string, m: string) => why.push(`${src} failed: ${m}`) };
-  let r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, ev, { fallback: true });
+  let r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, ev, { fallback: true, avia: http });
   let found = whatWeFound(trip, r);
   // A source that refused the server may answer a little later: try twice more before writing back.
   for (let i = 0; i < 2 && found.kind === "nothing" && r.simpleSaved?.fallback?.refused?.length; i++) {
     await new Promise((res) => setTimeout(res, 45_000));
-    r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, ev, { fallback: true });
+    r = await checkTrip(http, trip, lang, DEFAULT_SOURCES, ev, { fallback: true, avia: http });
     found = whatWeFound(trip, r);
   }
   // 2. Only a real answer reaches the person: "I noticed you searched…", then what was found.

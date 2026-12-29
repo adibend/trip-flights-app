@@ -15,7 +15,7 @@ Tap **+ New trip**, then fill in **Trip setup**:
 Tap **Save**. You can keep several trips (yours, a friend's…) and switch between them with the list at the top.
 
 ## Search
-Tap **Search prices now** (in the Android app). The app asks Google Flights, Wizz Air and Ryanair directly from your phone, a few requests at a time. A full search takes about half a minute to a few minutes.
+Tap **Search prices now** (in the Android app). The app asks Google Flights, Wizz Air and Ryanair directly from your phone, a few requests at a time, and, when you are signed in, Aviasales through the app's server (prices Aviasales users saw in the last 48 hours, including flights with a stop; confirm the price on the site before booking). A full search takes about half a minute to a few minutes.
 
 - If a site refuses requests, the app retries, and after repeated refusals continues without it; the message says why.
 - If a price moved more than 5% since the last check, the app checks it again before keeping it. A jump that isn't confirmed is marked ⚠.

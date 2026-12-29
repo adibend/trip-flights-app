@@ -47,7 +47,7 @@ describe("price re-check", () => {
   const run = async (prices: number[], previous: number) => {
     const { http, calls } = make(prices);
     const events: string[] = [];
-    const s = createSearcher(http, "en", { google: false, wizz: true, ryanair: false },
+    const s = createSearcher(http, "en", { google: false, wizz: true, ryanair: false, aviasales: false },
       { blocked: () => {}, failed: () => {}, rechecked: (_k, b, a, ok) => events.push(`${b}->${a}:${ok}`) },
       { previous: { [key]: previous }, sleep: async () => {} });
     const offers = await s.legs(["TLV"], ["WAW"], ["2027-03-10"], 1);

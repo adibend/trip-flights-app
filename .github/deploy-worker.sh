@@ -51,6 +51,8 @@ curl -s -X POST "${auth[@]}" -H "content-type: application/json" "$api/scripts/t
 [ -n "${GROQ_API_KEY:-}" ] && printf '%s' "$GROQ_API_KEY" | npx --yes wrangler@4 secret put GROQ_API_KEY --name trip-flights-ai
 [ -n "${RESEND_API_KEY:-}" ] && printf '%s' "$RESEND_API_KEY" | npx --yes wrangler@4 secret put RESEND_API_KEY --name trip-flights-ai
 [ -n "${RESEND_API_KEY:-}" ] || echo "::warning::No RESEND_API_KEY secret: no email when a new user waits for approval"
+[ -n "${TRAVELPAYOUTS_TOKEN:-}" ] && printf '%s' "$TRAVELPAYOUTS_TOKEN" | npx --yes wrangler@4 secret put TRAVELPAYOUTS_TOKEN --name trip-flights-ai
+[ -n "${TRAVELPAYOUTS_TOKEN:-}" ] || echo "::warning::No TRAVELPAYOUTS_TOKEN secret: searches run without Aviasales"
 [ -n "${ADMIN_IPS:-}" ] && printf '%s' "$ADMIN_IPS" | npx --yes wrangler@4 secret put ADMIN_IPS --name trip-flights-ai
 [ -n "${ADMIN_IPS:-}" ] || echo "::warning::No ADMIN_IPS secret: the web admin page refuses every visitor until it's set"
 

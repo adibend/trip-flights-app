@@ -1,5 +1,5 @@
 
-export type Source = "google" | "wizz" | "ryanair";
+export type Source = "google" | "wizz" | "ryanair" | "aviasales";
 
 /** The price as the source quoted it, with the rate used to turn it into USD. */
 export interface Quote {

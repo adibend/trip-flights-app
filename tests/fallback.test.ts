@@ -42,7 +42,7 @@ const run = (to: string, o: { fallback?: boolean; directOnly?: boolean; oneWay?:
     kind: "simple",
     simple: { from: "TLV", to, departFrom: "2027-08-01", departTo: "2027-08-01", oneWay: !!o.oneWay, returnFrom: "2027-08-08", returnTo: "2027-08-08", pax: 2 },
     multi: defaultMulti(), rules: { ...DEFAULT_RULES, directOnly, maxStops: directOnly ? 0 : 1 }, lastPrices: {},
-  }, "en", { google: true, wizz: false, ryanair: false }, { blocked() {}, failed() {} }, { fallback: o.fallback ?? true, sleep: async () => {} });
+  }, "en", { google: true, wizz: false, ryanair: false, aviasales: false }, { blocked() {}, failed() {} }, { fallback: o.fallback ?? true, sleep: async () => {} });
 };
 /** The answer the trip screen shows for a search, and a check that it is never empty. */
 const answer = async (to: string, o: Parameters<typeof run>[1] = {}) => {

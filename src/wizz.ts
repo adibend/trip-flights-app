@@ -72,7 +72,8 @@ export class WizzClient {
   }
 
   /** One call covers a whole date range: Wizz returns the cheapest fare per day. */
-  async search(from: string, to: string, date: string, pax: number, dateTo = date): Promise<Offer[]> {
+  async search(from: string, to: string, date: string, pax: number, dateTo = date, fresh = false): Promise<Offer[]> {
+    if (fresh) this.base = undefined; // a new session: new version check and new cookies
     const base = await this.session();
     const token = await this.http.cookie(API, "RequestVerificationToken");
     const headers: Record<string, string> = { Origin: "https://www.wizzair.com", Referer: HOME };
@@ -86,6 +87,12 @@ export class WizzClient {
     };
     const r = await this.http.postJson(`${base}/search/timetableV2`, body, headers);
     if (r.status === 429) throw new WizzBlocked("bot gate (429)");
+    // 401/403: the session expired or Wizz turned the server away. One retry with a new session,
+    // then report it as a refusal (Aviasales still lists Wizz flights).
+    if (r.status === 401 || r.status === 403) {
+      if (!fresh) return this.search(from, to, date, pax, dateTo, true);
+      throw new WizzBlocked(`refused (${r.status})`);
+    }
     if (r.status === 400 || r.status === 404) return []; // route not flown / invalid station
     if (r.status >= 400 || !r.json) throw new Error(`Wizz HTTP ${r.status}`);
     const rows: TimetableRow[] = r.json.outboundFlights ?? [];

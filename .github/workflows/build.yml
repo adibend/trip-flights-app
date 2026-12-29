@@ -46,6 +46,7 @@ jobs:
         env:
           ADMIN_IPS: ${{ secrets.ADMIN_IPS }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
         run: |
           missing=""
           [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
@@ -335,6 +336,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ADMIN_IPS: ${{ secrets.ADMIN_IPS }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::Download server not updated: add the Cloudflare secrets"; exit 0

@@ -4,6 +4,14 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.8.0
+- A fourth source: Aviasales. Every search of a signed-in user (web and Android), the daily price watch and the daily check of failed searches now also ask Aviasales, which adds airlines and flights with a stop that the other sources miss (e.g. Tel Aviv → Basel). Its prices are what Aviasales users saw in the last 48 hours, so each one says so and links to the booking page to confirm.
+- The Aviasales key stays on the server: the app asks the server, which adds it; it never reaches a phone or a browser. Only signed-in users, within the per-minute limit.
+- Google: an error page from Google is no longer taken as "no flights"; it is retried and, if it stays, reported as a source that didn't answer, so the no-direct card offers Search again.
+- Wizz Air: an expired session (401/403) is retried once with a new session, then reported as a refusal instead of an error.
+- Sources toggle: Aviasales can be switched off like the others.
+- Tests: the Aviasales answer read into flights, its flights with a stop kept for the no-direct answer, and the server adding its own key (never one sent by the caller) and refusing every other address on that host.
+
 ## v2.7.0
 - Bags for the whole holiday, not flight by flight: a suitcase flies on every flight of whoever carries it, so the app now chooses the suitcases themselves (how many, how heavy) so that every flight takes them, at the lowest total for the whole holiday. A 26 kg suitcase is ruled out when one of the flights is Ryanair (23 kg at most), and the screen says which airline sets the limit.
 - Trips with a meeting city: travellers are entered group by group; each group packs together, and different groups never share a suitcase, even on the flights they share. Every flight of the best plan shows what each group buys on it.

@@ -9,6 +9,7 @@ import type { Offer, Source } from "./types";
 import { GoogleBlocked, searchGoogle } from "./google";
 import { WizzBlocked, WizzClient } from "./wizz";
 import { RyanairBlocked, searchRyanair } from "./ryanair";
+import { searchAviasales } from "./aviasales";
 
 export interface SearchEvents {
   blocked(source: string, reason: string): void;
@@ -25,8 +26,8 @@ export interface Rules {
 export const DEFAULT_RULES: Rules = { directOnly: true, maxStops: 0, earliest: "00:00", latest: "23:59" };
 
 export type Sources = Record<Source, boolean>;
-export const DEFAULT_SOURCES: Sources = { google: true, wizz: true, ryanair: true };
-const NAMES: Record<Source, string> = { google: "Google", wizz: "Wizz", ryanair: "Ryanair" };
+export const DEFAULT_SOURCES: Sources = { google: true, wizz: true, ryanair: true, aviasales: true };
+const NAMES: Record<Source, string> = { google: "Google", wizz: "Wizz", ryanair: "Ryanair", aviasales: "Aviasales" };
 
 export function passesRules(o: Offer, r: Rules): boolean {
   if (r.directOnly && o.stops > 0) return false;
@@ -80,6 +81,8 @@ export interface SearcherOptions {
   rules?: Rules;
   previous?: Record<string, number>; // priceKey -> cheapest USD at the last check
   sleep?: (ms: number) => Promise<void>;
+  /** The way to Aviasales: always through the server's /relay, which adds the token. None: skipped. */
+  avia?: Http;
 }
 
 export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, ev: SearchEvents, opts: SearcherOptions = {}) {
@@ -87,7 +90,7 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
   const previous = opts.previous ?? {};
   const observed: Record<string, number> = {};
   const wizz = new WizzClient(http, lang);
-  const limits: Record<Source, ReturnType<typeof limiter>> = { google: limiter(2, 700), wizz: limiter(3, 250), ryanair: limiter(2, 400) };
+  const limits: Record<Source, ReturnType<typeof limiter>> = { google: limiter(2, 700), wizz: limiter(3, 250), ryanair: limiter(2, 400), aviasales: limiter(4, 120) };
   const off = new Set<Source>();
   const strikes = new Map<Source, number>();
   const cache = new Map<string, Promise<Offer[]>>();
@@ -173,6 +176,12 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
       jobs.push(...dates.map((d) => cached(`ryanair-${from}-${to}-${d}-${pax}`, () =>
         verified("ryanair", from, to, d, pax, async () => (await all()).filter((o) => o.depDate === d),
           async () => (await searchRyanair(http, from, to, [d], pax, lang)).filter((o) => o.depDate === d)))));
+    }
+    if (sources.aviasales && opts.avia) {
+      // Prices Aviasales users found in the last 48 hours: one request per day, through the server.
+      const avia = opts.avia;
+      for (const d of dates)
+        jobs.push(cached(`aviasales-${from}-${to}-${d}-${pax}`, () => guarded("aviasales", () => searchAviasales(avia, from, to, d, pax))));
     }
     const all = (await Promise.all(jobs)).flat();
     // Flights left out only because they have stops are kept aside, so an empty "direct only"
