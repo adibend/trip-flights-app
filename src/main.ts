@@ -929,6 +929,11 @@ function settingsBlock(): string {
 // ---------------------------------------------------------------- render
 function render() {
   const app = document.getElementById("app")!;
+  // A redraw while the user types (a sync or a search finishing) must not take the text box away:
+  // keep the focused box's text, cursor and focus, so the keyboard and its delete key keep working.
+  const typing = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
+  const kept = typing && typing.id && (typing.tagName === "TEXTAREA" || (typing.tagName === "INPUT" && /^(text|search|email|number|)$/.test((typing as HTMLInputElement).type)))
+    ? { id: typing.id, value: typing.value, start: typing.selectionStart, end: typing.selectionEnd } : null;
   const scr = state.screen;
   const home = scr === "home";
   const inTrip = scr === "trip";
@@ -954,6 +959,21 @@ function render() {
   bindHelp();
   bindStart();
   showDates();
+  if (kept) {
+    const again = document.getElementById(kept.id) as HTMLInputElement | HTMLTextAreaElement | null;
+    if (again && again !== document.activeElement) {
+      if (again.value !== kept.value) {
+        again.value = kept.value;
+        again.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      again.focus({ preventScroll: true });
+      try {
+        again.setSelectionRange(kept.start, kept.end);
+      } catch {
+        /* number boxes have no cursor */
+      }
+    }
+  }
   // Every redraw keeps the tour's highlight; the page only scrolls when the step changes.
   if (state.tour != null) {
     highlight(state.tour, tourScrolled !== state.tour);
@@ -2829,4 +2849,5 @@ if (workbench()) (window as unknown as { __tf: unknown }).__tf = {
   active: () => state.activeId,
   open: () => { state.screen = "trip"; state.tab = "flights"; render(); },
   home: () => { state.screen = "home"; render(); },
+  redraw: () => render(),
 };

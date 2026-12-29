@@ -288,6 +288,14 @@ await step("Search box: typing a country lists it, one tap opens the trip for it
   expect(/FCO|Rome/.test(await page.locator("#sec-wizard").innerText()) || (await page.evaluate(() => JSON.stringify(window.__tf.wiz?.() ?? ""))).includes("FCO"), "the wizard didn't get Italy's airports");
   await home();
   expect((await tripCount()) === before, "looking at a country made a trip");
+  // A redraw while typing (a sync finishing) keeps the text, the cursor and the focus, so delete still works.
+  await page.locator("#start-to").fill("");
+  await page.locator("#start-to").pressSequentially("לונד");
+  await page.evaluate(() => window.__tf.redraw());
+  await page.keyboard.press("Backspace");
+  expect((await page.locator("#start-to").inputValue()) === "לונ", "a redraw while typing lost the text or the focus");
+  expect(await page.locator("#start-to").evaluate((e) => e === document.activeElement), "the box lost focus after a redraw");
+  await page.locator("#start-sugg [data-sugg]").first().waitFor();
   // A country typed in full and Enter works too.
   await page.locator("#start-to").fill("italy");
   await page.locator("#start-to").press("Enter");
