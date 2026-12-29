@@ -51,7 +51,9 @@ jobs:
         if: github.event_name == 'push'
         run: |
           for i in $(seq 1 40); do curl -s "$RELAY_URL/health" | grep -q '"mailTest":true' && break; sleep 15; done
-          curl -s -X POST -H "x-relay-test: $RELAY_KEY" "$RELAY_URL/mail-test" | jq -c '{key, keyStart, status, answer}' > mail-test.json || echo '{"error":"no answer"}' > mail-test.json
+          ver=$(grep -m1 -o '^## v[0-9.]*' CHANGELOG.md | cut -c4-)
+          curl -s -X POST -H "x-relay-test: $RELAY_KEY" -H "content-type: application/json" \
+            -d "{\"version\":\"$ver\",\"build\":\"${{ github.run_number }}\",\"sha\":\"${{ github.sha }}\"}" "$RELAY_URL/mail-test" | jq -c '{key, keyStart, status, answer}' > mail-test.json || echo '{"error":"no answer"}' > mail-test.json
           cat mail-test.json
       - name: Probe
         run: PROBE_OUT="$PWD/new.jsonl" npx vitest run tests/relay-probe.test.ts --reporter=default || true

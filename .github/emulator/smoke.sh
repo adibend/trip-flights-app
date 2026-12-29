@@ -23,6 +23,10 @@ adb exec-out screencap -p > "$OUT/screen-he.png"
 
 # Relaunch: the language choice must persist. Android's WebView writes storage to disk a moment
 # later, so give it time before the force-stop (a real user doesn't kill the app within a second).
+# Sending the app to the background first makes the WebView save its storage (as when a user
+# leaves the app); the force-stop comes only after that.
+sleep 3
+adb shell input keyevent KEYCODE_HOME
 sleep 6
 adb shell am force-stop "$PKG"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null

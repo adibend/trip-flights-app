@@ -10,6 +10,7 @@ Major versions bundle a set of features that are switched on together.
 - Google: an error page from Google is no longer taken as "no flights"; it is retried and, if it stays, reported as a source that didn't answer, so the no-direct card offers Search again.
 - Wizz Air: an expired session (401/403) is retried once with a new session, then reported as a refusal instead of an error.
 - Sources toggle: Aviasales can be switched off like the others.
+- Pipeline emails: an email for every finished pipeline run, passed or failed, with the version, build number and commit; the server's email test now says which version and build it tests.
 - Tests: the Aviasales answer read into flights, its flights with a stop kept for the no-direct answer, and the server adding its own key (never one sent by the caller) and refusing every other address on that host.
 
 ## v2.7.0

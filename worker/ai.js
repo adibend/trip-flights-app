@@ -229,10 +229,19 @@ export default {
       const k = request.headers.get("x-relay-test");
       if (!env.RELAY_TEST_KEY || k !== env.RELAY_TEST_KEY) return json({ error: "not_allowed" }, 403);
       if (!env.RESEND_API_KEY) return json({ key: false });
+      // The CI run says which version and build it tests (short, plain values only).
+      const info = await request.json().catch(() => ({}));
+      const clean = (v) => String(v ?? "").replace(/[^\w.\-#: ]/g, "").slice(0, 40);
+      const version = clean(info.version), build = clean(info.build), sha = clean(info.sha).slice(0, 7);
+      const tag = [version, build && `build ${build}`, sha].filter(Boolean).join(" · ");
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-        body: JSON.stringify({ from: `Trip Flights <${RESEND_FROM}>`, to: [ADMIN_EMAIL], subject: "Trip Flights: email test", html: "<p>The app's server can email you. Feedback and new sign-ups will arrive like this.</p>" }),
+        body: JSON.stringify({
+          from: `Trip Flights <${RESEND_FROM}>`, to: [ADMIN_EMAIL],
+          subject: `Trip Flights: email test${tag ? ` · ${tag}` : ""}`,
+          html: `<p>The app's server can email you. Feedback and new sign-ups will arrive like this.</p>${tag ? `<p>Version ${version || "?"} · build ${build || "?"} · commit ${sha || "?"}</p>` : ""}`,
+        }),
       });
       return json({ key: true, keyStart: env.RESEND_API_KEY.slice(0, 3), status: r.status, answer: (await r.text()).slice(0, 300) });
     }

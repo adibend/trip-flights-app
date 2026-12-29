@@ -48,12 +48,21 @@ fi
 
 npx --yes wrangler@4 deploy | tee deploy.log
 curl -s -X POST "${auth[@]}" -H "content-type: application/json" "$api/scripts/trip-flights-ai/subdomain" -d '{"enabled":true}' >/dev/null || true
-[ -n "${GROQ_API_KEY:-}" ] && printf '%s' "$GROQ_API_KEY" | npx --yes wrangler@4 secret put GROQ_API_KEY --name trip-flights-ai
-[ -n "${RESEND_API_KEY:-}" ] && printf '%s' "$RESEND_API_KEY" | npx --yes wrangler@4 secret put RESEND_API_KEY --name trip-flights-ai
+# Another pipeline (the relay probe) may change the worker at the same moment ("modified
+# concurrently"), so each secret is tried up to 4 times.
+put_secret() {
+  for i in 1 2 3 4; do
+    printf '%s' "$2" | npx --yes wrangler@4 secret put "$1" --name trip-flights-ai && return 0
+    sleep $((i * 10))
+  done
+  return 1
+}
+[ -n "${GROQ_API_KEY:-}" ] && put_secret GROQ_API_KEY "$GROQ_API_KEY"
+[ -n "${RESEND_API_KEY:-}" ] && put_secret RESEND_API_KEY "$RESEND_API_KEY"
 [ -n "${RESEND_API_KEY:-}" ] || echo "::warning::No RESEND_API_KEY secret: no email when a new user waits for approval"
-[ -n "${TRAVELPAYOUTS_TOKEN:-}" ] && printf '%s' "$TRAVELPAYOUTS_TOKEN" | npx --yes wrangler@4 secret put TRAVELPAYOUTS_TOKEN --name trip-flights-ai
+[ -n "${TRAVELPAYOUTS_TOKEN:-}" ] && put_secret TRAVELPAYOUTS_TOKEN "$TRAVELPAYOUTS_TOKEN"
 [ -n "${TRAVELPAYOUTS_TOKEN:-}" ] || echo "::warning::No TRAVELPAYOUTS_TOKEN secret: searches run without Aviasales"
-[ -n "${ADMIN_IPS:-}" ] && printf '%s' "$ADMIN_IPS" | npx --yes wrangler@4 secret put ADMIN_IPS --name trip-flights-ai
+[ -n "${ADMIN_IPS:-}" ] && put_secret ADMIN_IPS "$ADMIN_IPS"
 [ -n "${ADMIN_IPS:-}" ] || echo "::warning::No ADMIN_IPS secret: the web admin page refuses every visitor until it's set"
 
 sleep 5

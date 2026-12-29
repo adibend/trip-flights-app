@@ -1,0 +1,38 @@
+name: Pipeline email
+# An email for every finished run of the project's pipelines, passed or failed (GitHub itself
+# emails only failures): workflow, result, version, build number, commit and a link.
+on:
+  workflow_run:
+    workflows:
+      - Build, test and publish APK
+      - Search relay probe
+      - Price watch
+      - Rescue searches without a price
+      - Baggage rules check
+      - Browser probe
+      - Aviasales token check
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  email:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts/run-mail.mts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Email the result
+        env:
+          RUN_JSON: ${{ toJSON(github.event.workflow_run) }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: |
+          npm i --no-save --no-package-lock nodemailer@6 tsx >/dev/null 2>&1
+          npx tsx scripts/run-mail.mts
