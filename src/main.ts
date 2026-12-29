@@ -11,7 +11,7 @@ import {
   type Group, type LegKind, type MultiTrip, type Plan, type PlanLeg, type Rejection,
 } from "./groups";
 import { routeMap, type MapPlace, type MapRoute } from "./map";
-import { AIRPORTS, airport, airportLabel, cityEntries, parsePlaces, regionEntries } from "./airports";
+import { AIRPORTS, airport, airportLabel, cityEntries, countryEntries, parsePlaces, regionEntries, suggestPlaces } from "./airports";
 import { bestCombos, cheapestByDate, codeList, defaultSimple, noFlightsAnswer, threeChoices, topOffers, validateSimple, type Choice, type Combo, type SimpleSaved, type SimpleTrip } from "./simple";
 import { CURRENCIES, fetchRates, getCurrency, getRates, setCurrency, setRates, type Currency } from "./currency";
 import { BUILD, VERSION, checkForUpdate, type UpdateInfo } from "./update";
@@ -344,7 +344,7 @@ function placeValue(list: string): string {
 
 function placeDatalist(): string {
   const lang = getLang();
-  const opts = [...regionEntries(lang).map((c) => c.label), ...cityEntries(lang).map((c) => c.label), ...AIRPORTS.map((a) => airportLabel(a, lang))];
+  const opts = [...countryEntries(lang).map((c) => c.label), ...regionEntries(lang).map((c) => c.label), ...cityEntries(lang).map((c) => c.label), ...AIRPORTS.map((a) => airportLabel(a, lang))];
   return `<datalist id="dl-places">${opts.map((o) => `<option value="${esc(o)}"></option>`).join("")}</datalist>`;
 }
 
@@ -458,7 +458,8 @@ function startView(): string {
     ${first ? `<p class="start-hello">${t("startHello", { name: first })}</p>` : ""}
     <h1 class="start-title">${t("startTitle")}</h1>
     <label class="start-search" id="start-search">${icon("search", 24)}
-      <input type="text" id="start-to" list="dl-places" placeholder="${esc(t("startSearch"))}" autocomplete="off" spellcheck="false" aria-label="${esc(t("startSearch"))}"></label>
+      <input type="text" id="start-to" placeholder="${esc(t("startSearch"))}" autocomplete="off" spellcheck="false" aria-label="${esc(t("startSearch"))}" aria-controls="start-sugg" role="combobox" aria-expanded="false"></label>
+    <ul class="start-sugg" id="start-sugg" role="listbox" hidden></ul>
     ${state.startErr ? `<p class="error">${esc(state.startErr)}</p>` : ""}
     <div class="chips">${chips}</div>
     <div class="shortcuts">
@@ -610,8 +611,39 @@ function bindStart() {
         render();
       }
     };
-    inp.onchange = go;
-    inp.onkeydown = (e) => e.key === "Enter" && go();
+    // Our own list of matches under the box (the phone's built-in list showed in odd places and a
+    // tap on it didn't open the trip): a tap on a match goes straight to the next step.
+    const list = document.getElementById("start-sugg") as HTMLUListElement | null;
+    const show = () => {
+      if (!list) return;
+      const found = suggestPlaces(inp.value, getLang());
+      list.innerHTML = found.map((f) => `<li role="option"><button type="button" data-sugg="${esc(f.codes.join(","))}">${icon("pin", 16)}<span>${esc(f.label)}</span></button></li>`).join("");
+      list.hidden = !found.length;
+      inp.setAttribute("aria-expanded", String(found.length > 0));
+      list.querySelectorAll<HTMLButtonElement>("[data-sugg]").forEach((b) => {
+        // pointerdown, so the tap counts before the box loses focus
+        b.onpointerdown = (e) => {
+          e.preventDefault();
+          openWizard(b.dataset.sugg!);
+        };
+        b.onclick = () => openWizard(b.dataset.sugg!);
+      });
+    };
+    inp.oninput = () => {
+      if (state.startErr) {
+        state.startErr = "";
+        document.querySelector("#sec-start .error")?.remove();
+      }
+      show();
+    };
+    inp.onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      // Enter takes the first match, or what was typed if it is a place on its own.
+      const first = list?.querySelector<HTMLButtonElement>("[data-sugg]");
+      if (first && !parsePlaces(inp.value).length) openWizard(first.dataset.sugg!);
+      else go();
+    };
   }
   document.querySelectorAll<HTMLButtonElement>("[data-dest]").forEach((b) => (b.onclick = () => openWizard(b.dataset.dest!)));
   on("start-ai", () => {

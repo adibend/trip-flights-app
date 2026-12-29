@@ -273,6 +273,27 @@ await step("Language switch to Hebrew and back (account menu)", async () => {
   await page.getByText("where to?").first().waitFor();
   await tap("#acct-close");
 });
+await step("Search box: typing a country lists it, one tap opens the trip for its airports", async () => {
+  const before = await tripCount();
+  const home = async () => {
+    for (let i = 0; i < 3 && !(await page.locator("#start-to").isVisible()); i++) await tap("#wiz-back");
+    await page.locator("#start-to").waitFor();
+  };
+  await page.locator("#start-to").fill("Ital");
+  const item = page.locator("#start-sugg [data-sugg]", { hasText: "Italy · country" });
+  await item.waitFor();
+  await page.screenshot({ path: `${OUT}/start-suggest.png` });
+  await item.click();
+  await page.getByText("When are you flying?").waitFor();
+  expect(/FCO|Rome/.test(await page.locator("#sec-wizard").innerText()) || (await page.evaluate(() => JSON.stringify(window.__tf.wiz?.() ?? ""))).includes("FCO"), "the wizard didn't get Italy's airports");
+  await home();
+  expect((await tripCount()) === before, "looking at a country made a trip");
+  // A country typed in full and Enter works too.
+  await page.locator("#start-to").fill("italy");
+  await page.locator("#start-to").press("Enter");
+  await page.getByText("When are you flying?").waitFor();
+  await home();
+});
 await step("Wizard: Warsaw by city name, dates on the calendar, travellers, then the search runs", async () => {
   await page.locator("#start-to").fill("Warsaw");
   await page.locator("#start-to").press("Enter");

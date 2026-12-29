@@ -197,6 +197,79 @@ export function regionOf(text: string) {
 export const regionEntries = (lang: "he" | "en") =>
   REGIONS.map((r) => ({ label: `${r[lang]} · ${lang === "he" ? "אזור" : "region"} (${r.codes.join(",")})`, codes: r.codes }));
 
+/** Country names in Hebrew (the airport list has them in English). */
+const COUNTRY_HE: Record<string, string> = {
+  Israel: "ישראל", UK: "בריטניה", Ireland: "אירלנד", France: "צרפת", Netherlands: "הולנד", Belgium: "בלגיה", Germany: "גרמניה",
+  Luxembourg: "לוקסמבורג", Austria: "אוסטריה", Italy: "איטליה", Portugal: "פורטוגל", Switzerland: "שווייץ", Spain: "ספרד", Greece: "יוון",
+  Cyprus: "קפריסין", Poland: "פולין", Czechia: "צ'כיה", Hungary: "הונגריה", Slovakia: "סלובקיה", Romania: "רומניה", Bulgaria: "בולגריה",
+  Serbia: "סרביה", Croatia: "קרואטיה", Slovenia: "סלובניה", Albania: "אלבניה", Montenegro: "מונטנגרו", "North Macedonia": "מקדוניה הצפונית",
+  Bosnia: "בוסניה", Moldova: "מולדובה", Georgia: "גאורגיה", Armenia: "ארמניה", Azerbaijan: "אזרבייג'ן", Turkey: "טורקיה", Denmark: "דנמרק",
+  Sweden: "שוודיה", Norway: "נורווגיה", Finland: "פינלנד", Latvia: "לטביה", Lithuania: "ליטא", Estonia: "אסטוניה", Iceland: "איסלנד",
+  Malta: "מלטה", Jordan: "ירדן", UAE: "איחוד האמירויות", Morocco: "מרוקו", USA: "ארצות הברית", Thailand: "תאילנד", India: "הודו",
+};
+/** Other names people type for a country. */
+const COUNTRY_ALIASES: Record<string, string[]> = {
+  UK: ["united kingdom", "england", "great britain", "britain", "אנגליה"], USA: ["united states", "america", "us", "ארה\"ב", "אמריקה"],
+  UAE: ["united arab emirates", "emirates", "dubai", "אמירויות", "דובאי"], Czechia: ["czech republic", "צכיה"], Turkey: ["türkiye", "turkiye", "תורכיה"],
+  Netherlands: ["holland"], Georgia: ["גרוזיה"], Switzerland: ["שוויץ"],
+};
+/** A country stands for its main airports (the first ones listed), at most this many, so a search stays quick. */
+const COUNTRY_MAX = 6;
+/** The busiest airports first, where the list order isn't that. */
+const COUNTRY_MAIN: Record<string, string[]> = {
+  Italy: ["FCO", "MXP", "BGY", "VCE", "NAP", "BLQ"],
+  Germany: ["FRA", "MUC", "BER", "DUS", "HAM", "CGN"],
+};
+
+/** The country a typed name stands for, with its main airports. */
+export function countryOf(text: string): { en: string; he: string; codes: string[] } | undefined {
+  const typed = text.trim(), low = typed.toLowerCase();
+  if (!typed) return undefined;
+  const en = Object.keys(COUNTRY_HE).find((c) => c.toLowerCase() === low || COUNTRY_HE[c] === typed || (COUNTRY_ALIASES[c] ?? []).includes(low));
+  if (!en) return undefined;
+  const codes = (COUNTRY_MAIN[en] ?? AIRPORTS.filter((a) => a.country === en).map((a) => a.code)).slice(0, COUNTRY_MAX);
+  return codes.length ? { en, he: COUNTRY_HE[en], codes } : undefined;
+}
+
+/** Country entries for the place pickers: "Italy · country (FCO,CIA,MXP,…)". */
+export const countryEntries = (lang: "he" | "en") =>
+  Object.keys(COUNTRY_HE).flatMap((en) => {
+    const c = countryOf(en);
+    return c ? [{ label: `${lang === "he" ? c.he : c.en} · ${lang === "he" ? "מדינה" : "country"} (${c.codes.join(",")})`, codes: c.codes }] : [];
+  });
+
+/**
+ * What to offer under the search box as the user types: countries, regions, cities and airports
+ * whose name starts with what was typed (or has a word that does), best matches first.
+ */
+export function suggestPlaces(text: string, lang: "he" | "en", max = 6): { label: string; codes: string[] }[] {
+  const q = text.trim().toLowerCase();
+  if (!q) return [];
+  const all = [
+    ...countryEntries("en").map((e, i) => ({ ...e, names: [Object.keys(COUNTRY_HE)[i], COUNTRY_HE[Object.keys(COUNTRY_HE)[i]], ...(COUNTRY_ALIASES[Object.keys(COUNTRY_HE)[i]] ?? [])], label: countryEntries(lang)[i].label })),
+    ...REGIONS.map((r, i) => ({ label: regionEntries(lang)[i].label, codes: r.codes, names: [r.en, r.he, ...r.names] })),
+    ...cityEntries(lang).map((c) => ({ ...c, names: [airport(c.codes[0])!.city.en, airport(c.codes[0])!.city.he] })),
+    ...AIRPORTS.map((a) => ({ label: airportLabel(a, lang), codes: [a.code], names: [a.city.en, a.city.he, a.code, a.name] })),
+  ];
+  const score = (names: string[]) => {
+    let best = 0;
+    for (const n of names.map((x) => x.toLowerCase())) {
+      if (n === q) best = Math.max(best, 3);
+      else if (n.startsWith(q)) best = Math.max(best, 2);
+      else if (n.split(/[\s\-·]+/).some((w) => w.startsWith(q))) best = Math.max(best, 1);
+    }
+    return best;
+  };
+  const seen = new Set<string>();
+  return all
+    .map((e, i) => ({ e, s: score(e.names), i }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .filter((x) => !seen.has(x.e.codes.join()) && (seen.add(x.e.codes.join()), true))
+    .slice(0, max)
+    .map((x) => ({ label: x.e.label, codes: x.e.codes }));
+}
+
 /**
  * Turns whatever the user typed or picked into airport codes:
  * "WAW", "Warsaw", "ורשה", "Warsaw · WAW (Chopin)", "Warsaw · all airports (WAW,WMI)", "waw, wmi".
@@ -218,6 +291,11 @@ export function parsePlaces(text: string): string[] {
     const region = regionOf(part);
     if (region) {
       out.push(...region.codes);
+      continue;
+    }
+    const country = countryOf(part);
+    if (country) {
+      out.push(...country.codes);
       continue;
     }
     const lower = part.toLowerCase();
