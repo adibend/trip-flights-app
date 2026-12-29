@@ -13,6 +13,11 @@ const AIRLINES: Record<string, string> = {
   LY: "El Al", "6H": "Israir", IZ: "Arkia", LX: "Swiss", LH: "Lufthansa", OS: "Austrian", LO: "LOT", A3: "Aegean", TK: "Turkish Airlines", PC: "Pegasus",
   AZ: "ITA Airways", AF: "Air France", KL: "KLM", BA: "British Airways", UX: "Air Europa", RO: "TAROM", "0B": "Blue Air", H4: "HiSky", VY: "Vueling",
   HV: "Transavia", TO: "Transavia", FZ: "flydubai", ET: "Ethiopian", SN: "Brussels Airlines", EW: "Eurowings", BT: "airBaltic", OK: "Czech Airlines",
+  AI: "Air India", TG: "Thai Airways", EK: "Emirates", QR: "Qatar Airways", EY: "Etihad", WY: "Oman Air", GF: "Gulf Air", HY: "Uzbekistan Airways",
+  KC: "Air Astana", "3U": "Sichuan Airlines", CA: "Air China", MU: "China Eastern", HU: "Hainan Airlines", CX: "Cathay Pacific", SQ: "Singapore Airlines",
+  VN: "Vietnam Airlines", BR: "EVA Air", CI: "China Airlines", JL: "Japan Airlines", NH: "ANA", KE: "Korean Air", OZ: "Asiana", FD: "Thai AirAsia",
+  XY: "flynas", J9: "Jazeera Airways", G9: "Air Arabia", SV: "Saudia", MS: "EgyptAir", RJ: "Royal Jordanian", PS: "UIA", A9: "Georgian Airways",
+  AA: "American Airlines", DL: "Delta", UA: "United", IB: "Iberia", TP: "TAP", AY: "Finnair", SK: "SAS", DY: "Norwegian",
 };
 export const airlineName = (code: string) => AIRLINES[code] ?? code;
 

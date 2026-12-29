@@ -2,6 +2,7 @@
 // search over every possible purchase finds nothing cheaper. (3) Hand-checked cases ("golden"),
 // worked out from the airlines' published rules in data/bags.json.
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { BUNDLED, bagsContext, bagsPrompt, capacity, estimate, groundedText, newer, optionsFor, planHoliday, planLeg, policyFor, suitcaseSets, type AirlinePolicy, type BagData, type HolidayLeg, type Option, type Traveller } from "../src/bags";
 
 const P = (code: string) => BUNDLED.airlines.find((a) => a.code === code)!;
@@ -308,5 +309,32 @@ describe("the AI explains only from the retrieved rows", () => {
   it("an answer that brings its own numbers is not shown", () => {
     expect(groundedText(JSON.stringify({ text: "Take two 20 kg bags for $45." }), ctx)).toBeNull();
     expect(groundedText("", ctx)).toBeNull();
+  });
+});
+
+describe("airlines without baggage data", () => {
+  const data = JSON.parse(readFileSync("data/bags.json", "utf8"));
+  const legs = [
+    { label: "out", airline: "Ethiopian", date: "2027-01-03", groups: ["*"], stops: 1, airlines: ["Ethiopian"] },
+    { label: "back", airline: "Air India", date: "2027-01-09", groups: ["*"], stops: 1, airlines: ["Air India"] },
+  ];
+  const tr = [{ group: "*", kg: 20, trolley: false }, { group: "*", kg: 20, trolley: false }];
+  it("are not planned as \"no suitcase, $0\"", () => {
+    const p = planHoliday(data, legs, tr, true);
+    expect(p.units.every((u) => !u.known)).toBe(true);
+    expect(p.unknown.sort()).toEqual(["Air India", "Ethiopian"]);
+  });
+  it("the AI gets no invented 32 kg limit and readable names", () => {
+    const ctx = JSON.parse(bagsContext(planHoliday(data, legs, tr, true), "he"));
+    expect(ctx.suitcases).toEqual([]);
+    expect(ctx.airlinesWithoutData.sort()).toEqual(["Air India", "Ethiopian"]);
+    expect(ctx.flights[0].groups).toEqual(["כל הנוסעים"]);
+    expect(ctx.flights[0].stops).toBe(1);
+  });
+  it("an AI answer that quotes field names is not shown", () => {
+    const ctx = bagsContext(planHoliday(data, legs, tr, true), "he");
+    expect(groundedText(JSON.stringify({ text: "המשקל הכבד ביותר (heaviestAllowedKg) לא ידוע" }), ctx)).toBeNull();
+    expect(groundedText(JSON.stringify({ text: "אין צורך לקנות כי השדה buy ריק" }), ctx)).toBeNull();
+    expect(groundedText(JSON.stringify({ text: "אין לנו את כללי הכבודה של Ethiopian ו-Air India; בדקו באתר החברה." }), ctx)).not.toBeNull();
   });
 });

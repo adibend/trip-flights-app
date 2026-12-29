@@ -19,6 +19,12 @@ describe("rules", () => {
 });
 
 describe("mergeSources", () => {
+  it("the airline's own price leads for its flight, even when a search engine shows less", () => {
+    const merged = mergeSources([o({ totalUsd: 918, airlines: ["Wizz Air"] }), o({ source: "wizz", totalUsd: 1117, bookUrl: "w", airlines: ["Wizz Air"] })]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({ source: "wizz", totalUsd: 1117 });
+    expect(merged[0].alsoAt).toEqual([{ source: "google", totalUsd: 918, bookUrl: "g" }]);
+  });
   it("keeps one copy of the same flight, cheapest first, and lists the other sources", () => {
     const merged = mergeSources([o({ totalUsd: 110 }), o({ source: "wizz", totalUsd: 95, bookUrl: "w", airlines: ["WIZZ AIR"] }), o({ depTime: "18:00" })]);
     expect(merged).toHaveLength(2);

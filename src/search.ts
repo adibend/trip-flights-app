@@ -40,6 +40,10 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const flightKey = (o: Offer) => `${o.from}|${o.to}|${o.depDate}|${o.depTime ?? "?"}|${norm(o.airlines[0] ?? "")}`;
 
 /** Merges the same flight found on several sources: cheapest first, the rest listed in `alsoAt`. */
+/** True when the offer comes from the airline's own site (Wizz Air from Wizz, Ryanair from Ryanair). */
+const isAirlineOwn = (o: Offer) =>
+  (o.source === "wizz" && o.airlines.some((a) => /wizz/i.test(a))) || (o.source === "ryanair" && o.airlines.some((a) => /ryanair/i.test(a)));
+
 export function mergeSources(offers: Offer[]): Offer[] {
   const byKey = new Map<string, Offer[]>();
   for (const o of offers) {
@@ -48,7 +52,11 @@ export function mergeSources(offers: Offer[]): Offer[] {
   }
   return [...byKey.values()].map((list) => {
     const sorted = [...list].sort((a, b) => a.totalUsd - b.totalUsd);
-    const [best, ...rest] = sorted;
+    // The airline's own site is what the traveller pays when booking: when it quotes the same
+    // flight, its price leads, even if a search engine shows a lower (often out-of-date) one.
+    const own = sorted.find((x) => isAirlineOwn(x));
+    const best = own ?? sorted[0];
+    const rest = sorted.filter((x) => x !== best);
     const others = rest.filter((x) => x.source !== best.source).map((x) => ({ source: x.source, totalUsd: x.totalUsd, bookUrl: x.bookUrl }));
     return others.length ? { ...best, alsoAt: others } : best;
   });

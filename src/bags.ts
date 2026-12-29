@@ -213,7 +213,7 @@ export const maxKgPerPax = (p: AirlinePolicy) => Math.max(0, ...optionsFor(p).ma
 // for each "unit" of travellers who fly the same flights, then buys the cheapest allowance for those
 // suitcases on every flight. Different groups can't share a suitcase, even on a flight they share.
 
-export interface HolidayLeg { label: string; airline: string; date: string; groups: string[] }
+export interface HolidayLeg { label: string; airline: string; date: string; groups: string[]; stops?: number; airlines?: string[] }
 export interface Traveller { group: string; kg: number; trolley: boolean }
 export interface UnitPlan {
   name: string; // the group, or "group · traveller n" when each packs alone
@@ -225,6 +225,7 @@ export interface UnitPlan {
   capBy: string | null; // the airline that sets that limit (when under 32 kg)
   est: number; min: number; max: number | null; // USD, all its flights
   ok: boolean; // false: no way to take this much on its flights
+  known: boolean; // false: none of its flights is an airline we have rules for (nothing was worked out)
 }
 export interface LegBuy { unit: string; options: Option[]; est: number; min: number; max: number | null }
 export interface HolidayLegPlan {
@@ -454,7 +455,7 @@ export function planHoliday(data: BagData, legs: HolidayLeg[], travellers: Trave
       if (!Number.isFinite(est)) continue;
       if (!best || est < best.est - 1e-9 || (Math.abs(est - best.est) < 1e-9 && bags.length < best.bags.length)) best = { bags, est, min, max, per };
     }
-    unitPlans.push({ name: u.name, group: u.group, travellers: u.travellers, kg, bags: best?.bags ?? [], cap, capBy: cap < 32 ? capBy : null, est: best?.est ?? 0, min: best?.min ?? 0, max: best ? best.max : null, ok: !!best });
+    unitPlans.push({ name: u.name, group: u.group, travellers: u.travellers, kg, bags: best?.bags ?? [], cap, capBy: cap < 32 ? capBy : null, est: best?.est ?? 0, min: best?.min ?? 0, max: best ? best.max : null, ok: !!best, known: mine.length > 0 });
     if (best) mine.forEach((legIdx, j) => buysByLeg[legIdx].push({ unit: u.name, options: best!.per[j].buys, est: best!.per[j].est, min: best!.per[j].min, max: best!.per[j].max }));
   }
   const legPlans: HolidayLegPlan[] = legs.map((l, i) => {
@@ -492,9 +493,14 @@ export function bagsContext(plan: HolidayPlan, lang: "he" | "en"): string {
     airline: p.name, currency: p.currency, dynamicPrices: p.dynamic, checkedAt: p.checkedAt, source: p.source,
     free: p.free[lang], trolley: p.trolley, tiers: p.tiers, packages: p.packages, extraWeight: p.extraWeight, includedByFare: p.includedByFare, notes: p.notes[lang],
   }));
-  const suitcases = plan.units.map((u) => ({ who: u.name, luggageKg: u.kg, suitcasesKg: u.bags, heaviestAllowedKg: u.cap, limitedBy: u.capBy, usdEstimate: round(u.est) }));
-  const flights = plan.legs.map((l) => ({ flight: l.leg.label, airline: l.leg.airline, groups: l.leg.groups, buy: l.buys.map((b) => ({ who: b.unit, bought: b.options.map((o) => o.bags) })), usdLow: round(l.min), usdHigh: l.max == null ? null : round(l.max), usdEstimate: round(l.est), trolleys: l.trolleys }));
-  return JSON.stringify({ policies: rows, suitcases, flights, totalUsd: { low: round(plan.min), high: plan.max == null ? null : round(plan.max), estimate: round(plan.est) } });
+  // "*" is the one group of a plain trip: say "all travellers", so the AI doesn't write "group *".
+  const who = (name: string) => name === "*" ? (lang === "he" ? "כל הנוסעים" : "all travellers") : name.replace(/^\* · /, lang === "he" ? "נוסע " : "traveller ");
+  const suitcases = plan.units.filter((u) => u.known).map((u) => ({ who: who(u.name), luggageKg: u.kg, suitcasesKg: u.bags, heaviestAllowedKg: u.cap, limitedBy: u.capBy, usdEstimate: round(u.est) }));
+  const flights = plan.legs.map((l) => ({
+    flight: l.leg.label, airline: l.leg.airline, rulesKnown: !!l.policy, stops: l.leg.stops ?? 0, groups: l.leg.groups.map(who),
+    buy: l.buys.map((b) => ({ who: who(b.unit), bought: b.options.map((o) => o.bags) })), usdLow: round(l.min), usdHigh: l.max == null ? null : round(l.max), usdEstimate: round(l.est), trolleys: l.trolleys,
+  }));
+  return JSON.stringify({ policies: rows, suitcases, flights, airlinesWithoutData: plan.unknown, totalUsd: { low: round(plan.min), high: plan.max == null ? null : round(plan.max), estimate: round(plan.est) } });
 }
 const round = (v: number) => Math.round(v);
 
@@ -504,6 +510,7 @@ export function bagsPrompt(context: string, lang: "he" | "en"): { system: string
       "You are an experienced travel agent explaining a luggage plan for a whole holiday to a traveller.",
       "Use ONLY the facts in the JSON you are given (the airlines' rules and the computed plan). Do not add prices, weights or rules that are not in it, and do not change the plan.",
       "Explain in 3–6 short sentences: which suitcases each group takes and why (the heaviest suitcase every flight allows), what to buy on each flight, one money-saving tip from the notes, and that low-cost prices are a range and the price at booking is final.",
+      "Write for a traveller: never write the JSON's field names or code words (such as heaviestAllowedKg, buy, rulesKnown, usdEstimate). For airlines listed in airlinesWithoutData, say plainly that their baggage rules aren't known here and to check the airline's site; never invent a plan or a price for them. For a flight with stops, the bag is bought once for the whole ticket.",
       `Write in ${lang === "he" ? "Hebrew" : "English"}. Answer with JSON only: {"text":"..."}`,
       ...(lang === "he" ? ["Correct Hebrew grammar: numbers agree with the noun's gender (שתי מזוודות, שני נוסעים, מזוודה אחת, שלוש טיסות, שלושה תיקים)."] : []),
     ].join(" "),
@@ -517,6 +524,23 @@ export function bagsPrompt(context: string, lang: "he" | "en"): { system: string
  */
 export function groundedText(answer: string, context: string): string | null {
   let text = answer;
+  // An answer that quotes the data's field names (heaviestAllowedKg, buy…) read the JSON aloud
+  // instead of explaining it: not shown.
+  try {
+    const keys = new Set<string>(["heaviestAllowedKg", "suitcasesKg", "luggageKg", "limitedBy", "usdEstimate", "usdLow", "usdHigh", "rulesKnown", "airlinesWithoutData", "totalUsd", "dynamicPrices", "includedByFare", "extraWeight", "maxPiecesPerPax", "perPaxMax", "perBookingMax"]);
+    const walk = (v: unknown) => {
+      if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { keys.add(k); walk(x); }
+    };
+    walk(JSON.parse(context));
+    const raw = (() => { try { return String(JSON.parse(answer).text ?? answer); } catch { return answer; } })();
+    // camelCase names in any answer; plain English names (buy, stops…) only inside a Hebrew answer.
+    const hebrew = /[\u05D0-\u05EA]/.test(raw);
+    for (const k of keys)
+      if (k.length >= 3 && (/[a-z][A-Z]/.test(k) || hebrew) && new RegExp(`(^|[^A-Za-z])${k}([^A-Za-z]|$)`).test(raw)) return null;
+  } catch {
+    /* context is not JSON: only the number check applies */
+  }
   try {
     const j = JSON.parse(answer);
     if (typeof j.text === "string") text = j.text;
