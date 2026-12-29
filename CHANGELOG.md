@@ -4,6 +4,9 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.8.4
+- Wizz Air works again in web searches: currency rates came from api.frankfurter.app, which stopped answering browsers (Frankfurter moved to frankfurter.dev), so converting Wizz's fares failed and Wizz was switched off as "Failed to fetch". Rates now come from the new address, with a second free source as a fallback.
+
 ## v2.8.3
 - Web searches across many meeting cities work again: the server's per-minute cap (40) was hit by a 22-city search, and the app took the server's "slow down" as Google, Ryanair and Aviasales refusing, so it found no route. The cap is now 240 a minute; on "slow down" the app waits and sends again; a moment when the server can't be reached is retried.
 - A search that found nothing only because sources didn't answer keeps the earlier prices on screen, with a note to try again, instead of "no complete route".
