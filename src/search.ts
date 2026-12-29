@@ -180,8 +180,11 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
     if (sources.aviasales && opts.avia) {
       // Prices Aviasales users found in the last 48 hours: one request per day, through the server.
       const avia = opts.avia;
+      // One request per month covers every day of the range.
+      let range: Promise<Offer[]> | null = null;
+      const all = () => (range ??= searchAviasales(avia, from, to, dates, pax));
       for (const d of dates)
-        jobs.push(cached(`aviasales-${from}-${to}-${d}-${pax}`, () => guarded("aviasales", () => searchAviasales(avia, from, to, d, pax))));
+        jobs.push(cached(`aviasales-${from}-${to}-${d}-${pax}`, () => guarded("aviasales", async () => (await all()).filter((o) => o.depDate === d))));
     }
     const all = (await Promise.all(jobs)).flat();
     // Flights left out only because they have stops are kept aside, so an empty "direct only"

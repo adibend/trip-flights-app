@@ -29,20 +29,28 @@ interface Row {
   link?: string;
 }
 
-/** Offers for one route and day, from an Aviasales answer. */
-export function parseAviasales(json: unknown, date: string, pax: number): Offer[] {
+/** Offers for one route on the given days, from an Aviasales answer. */
+export function parseAviasales(json: unknown, dates: string | string[], pax: number): Offer[] {
+  const days = new Set(Array.isArray(dates) ? dates : [dates]);
   const j = json as { success?: boolean; data?: Row[]; error?: string } | null;
-  if (!j || j.success === false) throw new Error(`Aviasales: ${j?.error ?? "no answer"}`);
+  if (!j) throw new Error("Aviasales: no answer");
+  if (j.success === false) {
+    // A refused key is a real error; anything else (a code or date Aviasales doesn't know) is "no prices".
+    if (/unauthor|token|forbidden|not_configured/i.test(j.error ?? "")) throw new Error(`Aviasales: ${j.error}`);
+    return [];
+  }
+  if ((j as { error?: string }).error) throw new Error(`Aviasales: ${(j as { error?: string }).error}`);
   const out: Offer[] = [];
   for (const r of j.data ?? []) {
-    if (!r.price || !r.departure_at || r.departure_at.slice(0, 10) !== date) continue;
+    const date = r.departure_at?.slice(0, 10) ?? "";
+    if (!r.price || !days.has(date)) continue;
     const from = r.origin_airport ?? r.origin ?? "", to = r.destination_airport ?? r.destination ?? "";
     if (!from || !to) continue;
     out.push({
       source: "aviasales",
       from, to,
-      depDate: r.departure_at.slice(0, 10),
-      depTime: r.departure_at.slice(11, 16) || undefined,
+      depDate: date,
+      depTime: r.departure_at!.slice(11, 16) || undefined,
       totalUsd: Math.round(r.price * pax),
       pax,
       airlines: r.airline ? [airlineName(r.airline)] : [],
@@ -55,8 +63,16 @@ export function parseAviasales(json: unknown, date: string, pax: number): Offer[
   return out;
 }
 
-export async function searchAviasales(http: Http, from: string, to: string, date: string, pax: number): Promise<Offer[]> {
-  const q = new URLSearchParams({ origin: from, destination: to, departure_at: date, one_way: "true", direct: "false", sorting: "price", currency: "usd", limit: "30" });
-  const json = await http.getJson(`https://${AVIASALES_HOST}/aviasales/v3/prices_for_dates?${q}`);
-  return parseAviasales(json, date, pax);
+/**
+ * Aviasales keeps prices its users saw recently, so asking for one exact day is mostly empty.
+ * One request per month of the trip's dates (up to 1,000 prices), then only the asked days are kept.
+ */
+export async function searchAviasales(http: Http, from: string, to: string, dates: string[], pax: number): Promise<Offer[]> {
+  const months = [...new Set(dates.map((d) => d.slice(0, 7)))];
+  const parts = await Promise.all(months.map(async (month) => {
+    const q = new URLSearchParams({ origin: from, destination: to, departure_at: month, one_way: "true", direct: "false", sorting: "price", currency: "usd", limit: "1000" });
+    const days = dates.filter((d) => d.startsWith(month));
+    return parseAviasales(await http.getJson(`https://${AVIASALES_HOST}/aviasales/v3/prices_for_dates?${q}`), days, pax);
+  }));
+  return parts.flat();
 }

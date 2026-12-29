@@ -29,19 +29,23 @@ describe("Aviasales answer", () => {
   it("an empty answer is no flights; a refused one is an error", () => {
     expect(parseAviasales({ success: true, data: [] }, "2027-02-10", 1)).toEqual([]);
     expect(() => parseAviasales({ success: false, error: "Unauthorized" }, "2027-02-10", 1)).toThrow(/Unauthorized/);
+    expect(parseAviasales({ success: false, error: "invalid origin" }, "2027-02-10", 1)).toEqual([]);
     expect(() => parseAviasales(null, "2027-02-10", 1)).toThrow();
   });
   it("names airlines by code, unknown codes as they are", () => {
     expect(airlineName("6H")).toBe("Israir");
     expect(airlineName("ZZ")).toBe("ZZ");
   });
-  it("asks for that route and day, with no token in the request", async () => {
-    let asked = "";
-    const http = { getJson: async (u: string) => ((asked = u), answer) } as unknown as Http;
-    await searchAviasales(http, "TLV", "BSL", "2027-02-10", 1);
-    expect(asked).toContain("api.travelpayouts.com/aviasales/v3/prices_for_dates?");
-    expect(asked).toContain("origin=TLV&destination=BSL&departure_at=2027-02-10");
-    expect(asked).not.toMatch(/token/i);
+  it("asks once per month of the dates, keeps only the asked days, with no token in the request", async () => {
+    const asked: string[] = [];
+    const http = { getJson: async (u: string) => (asked.push(u), answer) } as unknown as Http;
+    const offers = await searchAviasales(http, "TLV", "BSL", ["2027-02-10", "2027-02-11", "2027-03-01"], 1);
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toContain("api.travelpayouts.com/aviasales/v3/prices_for_dates?");
+    expect(asked[0]).toContain("origin=TLV&destination=BSL&departure_at=2027-02&");
+    expect(asked[1]).toContain("departure_at=2027-03&");
+    expect(asked.join()).not.toMatch(/token/i);
+    expect(offers.map((o) => o.depDate).sort()).toEqual(["2027-02-10", "2027-02-10", "2027-02-11"]);
   });
 });
 
