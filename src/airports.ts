@@ -238,6 +238,15 @@ export const countryEntries = (lang: "he" | "en") =>
     return c ? [{ label: `${lang === "he" ? c.he : c.en} · ${lang === "he" ? "מדינה" : "country"} (${c.codes.join(",")})`, codes: c.codes }] : [];
   });
 
+/** The country or region exactly these airports stand for, by name ("Italy", "טוסקנה"), if any. */
+export function groupName(codes: string[], lang: "he" | "en"): string | undefined {
+  const same = (cs: string[]) => cs.length === codes.length && cs.every((c) => codes.includes(c));
+  const country = Object.keys(COUNTRY_HE).map((en) => countryOf(en)).find((c) => c && same(c.codes));
+  if (country) return lang === "he" ? country.he : country.en;
+  const region = REGIONS.find((r) => same(r.codes));
+  return region ? region[lang] : undefined;
+}
+
 /**
  * What to offer under the search box as the user types: countries, regions, cities and airports
  * whose name starts with what was typed (or has a word that does), best matches first.

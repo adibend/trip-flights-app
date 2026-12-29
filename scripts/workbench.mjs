@@ -285,7 +285,17 @@ await step("Search box: typing a country lists it, one tap opens the trip for it
   await page.screenshot({ path: `${OUT}/start-suggest.png` });
   await item.click();
   await page.getByText("When are you flying?").waitFor();
-  expect(/FCO|Rome/.test(await page.locator("#sec-wizard").innerText()) || (await page.evaluate(() => JSON.stringify(window.__tf.wiz?.() ?? ""))).includes("FCO"), "the wizard didn't get Italy's airports");
+  expect((await page.locator(".wiz-route").innerText()).includes("Italy"), "the wizard names the trip after one city instead of Italy");
+  // Step back to "from where and to": the box shows the country by name, and its own matches work.
+  await tap("#wiz-back");
+  const to = page.locator('input[data-place="wiz-to"]');
+  expect((await to.inputValue()).startsWith("Italy · country"), "the destination box shows codes instead of Italy");
+  await to.fill("");
+  await to.pressSequentially("Bas");
+  const basel = page.locator(".place-sugg [data-label]", { hasText: "Basel" }).first();
+  await basel.waitFor();
+  await basel.click();
+  expect((await to.inputValue()).includes("(BSL)"), "picking Basel didn't fill the destination box");
   await home();
   expect((await tripCount()) === before, "looking at a country made a trip");
   // A redraw while typing (a sync finishing) keeps the text, the cursor and the focus, so delete still works.

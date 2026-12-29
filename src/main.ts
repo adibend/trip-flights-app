@@ -11,7 +11,7 @@ import {
   type Group, type LegKind, type MultiTrip, type Plan, type PlanLeg, type Rejection,
 } from "./groups";
 import { routeMap, type MapPlace, type MapRoute } from "./map";
-import { AIRPORTS, airport, airportLabel, cityEntries, countryEntries, parsePlaces, regionEntries, suggestPlaces } from "./airports";
+import { AIRPORTS, airport, airportLabel, cityEntries, countryEntries, groupName, parsePlaces, regionEntries, suggestPlaces } from "./airports";
 import { bestCombos, cheapestByDate, codeList, defaultSimple, noFlightsAnswer, threeChoices, topOffers, validateSimple, type Choice, type Combo, type SimpleSaved, type SimpleTrip } from "./simple";
 import { CURRENCIES, fetchRates, getCurrency, getRates, setCurrency, setRates, type Currency } from "./currency";
 import { BUILD, VERSION, checkForUpdate, type UpdateInfo } from "./update";
@@ -336,17 +336,12 @@ function placeValue(list: string): string {
   const cs = codeList(list);
   if (!cs.length) return "";
   const lang = getLang();
-  const city = [...regionEntries(lang), ...cityEntries(lang)].find((c) => c.codes.length === cs.length && c.codes.every((x) => cs.includes(x)));
+  const city = [...countryEntries(lang), ...regionEntries(lang), ...cityEntries(lang)].find((c) => c.codes.length === cs.length && c.codes.every((x) => cs.includes(x)));
   if (city) return city.label;
   if (cs.length === 1 && airport(cs[0])) return airportLabel(airport(cs[0])!, lang);
   return cs.join(", ");
 }
 
-function placeDatalist(): string {
-  const lang = getLang();
-  const opts = [...countryEntries(lang).map((c) => c.label), ...regionEntries(lang).map((c) => c.label), ...cityEntries(lang).map((c) => c.label), ...AIRPORTS.map((a) => airportLabel(a, lang))];
-  return `<datalist id="dl-places">${opts.map((o) => `<option value="${esc(o)}"></option>`).join("")}</datalist>`;
-}
 
 // ---------------------------------------------------------------- hero
 /** The trip as a boarding pass: route codes, dates and travellers; the stub holds the prices. */
@@ -442,7 +437,12 @@ interface Wiz { step: 1 | 2 | 3; from: string; to: string; oneWay: boolean; depa
 let wiz: Wiz | null = null;
 const POPULAR = ["London", "Rome", "Athens", "Budapest", "Barcelona", "Paris"];
 const isoAdd = (iso: string, days: number) => new Date(Date.parse(iso + "T12:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
-const cityOf = (codes: string) => (codeList(codes)[0] ? place(codeList(codes)[0]) : "");
+/** A trip's place by name: the country or region it stands for, else its cities ("Rome", "London / Paris"). */
+const cityOf = (codes: string) => {
+  const cs = codeList(codes);
+  if (!cs.length) return "";
+  return groupName(cs, getLang()) ?? places(codes);
+};
 const planned = () => state.trips.filter((x) => (x.kind === "simple" ? codeList(x.simple.to).length > 0 : codeList(x.multi.dest).length > 0));
 
 function startView(): string {
@@ -949,7 +949,6 @@ function render() {
   ${state.accountOpen ? accountCard() : ""}
   ${state.fb.open ? feedbackCard() : ""}
   <main class="screen screen-${state.screen}">${main}</main>
-  ${placeDatalist()}
   ${inTrip && state.tab === "flights" ? "" : progressHtml(true)}
   ${inTrip ? tabBar() : ""}
   <div class="tip" id="tip" hidden></div>
@@ -958,6 +957,7 @@ function render() {
   bind();
   bindHelp();
   bindStart();
+  bindPlaceSuggest();
   showDates();
   if (kept) {
     const again = document.getElementById(kept.id) as HTMLInputElement | HTMLTextAreaElement | null;
@@ -1148,7 +1148,54 @@ function settingsSummary(): string {
 }
 
 const placeInput = (key: string, label: string, list: string, cls = "") =>
-  `<label class="field ${cls}"><span>${label}</span><input type="text" list="dl-places" data-place="${key}" value="${esc(placeValue(list))}" placeholder="${t("placeHint")}" autocomplete="off" spellcheck="false"></label>`;
+  `<label class="field place-field ${cls}"><span>${label}</span><input type="text" data-place="${key}" value="${esc(placeValue(list))}" placeholder="${t("placeHint")}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false"><ul class="start-sugg place-sugg" role="listbox" hidden></ul></label>`;
+
+/** The part being typed in a place box: after the last comma outside parentheses. */
+function lastPlacePart(v: string): number {
+  let depth = 0, cut = 0;
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] === "(") depth++;
+    else if (v[i] === ")") depth = Math.max(0, depth - 1);
+    else if (v[i] === "," && depth === 0) cut = i + 1;
+  }
+  return cut;
+}
+
+/**
+ * Every place box (trip settings, the wizard): matches appear under it as you type, and a tap puts
+ * the place in (a box can hold several places, separated by commas; a tap replaces the one being typed).
+ */
+function bindPlaceSuggest() {
+  document.querySelectorAll<HTMLInputElement>("input[data-place]").forEach((inp) => {
+    const list = inp.parentElement?.querySelector<HTMLUListElement>(".place-sugg");
+    if (!list) return;
+    const hide = () => {
+      list.hidden = true;
+      inp.setAttribute("aria-expanded", "false");
+    };
+    const show = () => {
+      const cut = lastPlacePart(inp.value);
+      const found = suggestPlaces(inp.value.slice(cut), getLang());
+      list.innerHTML = found.map((f) => `<li role="option"><button type="button" data-label="${esc(f.label)}">${icon("pin", 16)}<span>${esc(f.label)}</span></button></li>`).join("");
+      list.hidden = !found.length;
+      inp.setAttribute("aria-expanded", String(found.length > 0));
+      list.querySelectorAll<HTMLButtonElement>("[data-label]").forEach((b) => {
+        const pick = (e: Event) => {
+          e.preventDefault();
+          const before = inp.value.slice(0, lastPlacePart(inp.value)).trim();
+          inp.value = `${before ? `${before.replace(/,?$/, ",")} ` : ""}${b.dataset.label}`;
+          hide();
+          inp.dispatchEvent(new Event("change", { bubbles: true }));
+          inp.focus();
+        };
+        b.onpointerdown = pick;
+        b.onclick = pick;
+      });
+    };
+    inp.addEventListener("input", show);
+    inp.addEventListener("blur", () => setTimeout(hide, 150));
+  });
+}
 
 function rulesForm(): string {
   const r = trip().rules;
