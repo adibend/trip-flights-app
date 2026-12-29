@@ -4,6 +4,12 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.8.1
+- A source that is down no longer stalls the search: when a site answers "HTTP 503" or can't be reached a few times in a row, it is switched off for that search, waiting requests end at once, and its failure is listed once (a Wizz outage had kept a search going for over 4 minutes with a long list of the same error).
+- Aviasales prices are found: one request per month of the trip's dates instead of one per day (Aviasales keeps the prices its users saw recently, so a single day was almost always empty). A code or date it doesn't know counts as no prices.
+- Hebrew numbers agree with the noun: "שתי מזוודות", "שני נוסעים", "מזוודה אחת" instead of "שני מזוודות" or "1 מזוודות", in the app's text and in the AI's answers.
+- Price ranges and date spans read in the right order in Hebrew ($70–$467, not $467–$70).
+
 ## v2.8.0
 - A fourth source: Aviasales. Every search of a signed-in user (web and Android), the daily price watch and the daily check of failed searches now also ask Aviasales, which adds airlines and flights with a stop that the other sources miss (e.g. Tel Aviv → Basel). Its prices are what Aviasales users saw in the last 48 hours, so each one says so and links to the booking page to confirm.
 - The Aviasales key stays on the server: the app asks the server, which adds it; it never reaches a phone or a browser. Only signed-in users, within the per-minute limit.
