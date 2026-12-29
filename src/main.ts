@@ -2633,6 +2633,10 @@ async function runSearch() {
       if (r.multiSaved?.rejected.length) say(t("rejectedN", { n: r.multiSaved.rejected.length }));
     }
     if (r.dropped.includes("Google")) say(t("googleTip"));
+    if (keepsLast(tr, r)) {
+      state.summary = t("keptLast", { src: r.dropped.join(", ") });
+      say(state.summary);
+    }
     const alerts = applyResult(tr, r);
     for (const a of alerts) say("🔔 " + a.text[getLang()]);
     if (alerts.length) void notify(t("alertTitle", { n: alerts.length }), alerts.map((a) => a.text[getLang()]).join("\n"));
@@ -2646,7 +2650,14 @@ async function runSearch() {
 }
 
 /** Stores a check's results on the trip (search button or background) and returns its alerts. */
+/** True when a search found nothing only because sources refused, and the trip has earlier prices. */
+const keepsLast = (tr: Trip, r: CheckResult) =>
+  r.best == null && r.dropped.length > 0 && (tr.kind === "simple" ? tr.simpleSaved?.outbound.length : tr.multiSaved?.plans.some((p) => p.complete));
+
 function applyResult(tr: Trip, r: CheckResult) {
+  // Sources refused and nothing was found: the earlier prices stay on screen (with their date),
+  // instead of a blank "nothing found" that isn't true.
+  if (keepsLast(tr, r)) return [];
   // A background check doesn't look for alternatives: keep the last ones it would otherwise erase.
   if (r.simpleSaved && r.best == null && !r.simpleSaved.fallback && tr.simpleSaved?.fallback) r.simpleSaved.fallback = tr.simpleSaved.fallback;
   if (r.simpleSaved) tr.simpleSaved = r.simpleSaved;

@@ -8,7 +8,7 @@ const RELAY_SITES = new Set(["www.google.com", "www.wizzair.com", "be.wizzair.co
  * passes it on (browsers may not read those sites directly). Cookies the sites set are kept here,
  * per app session, as a phone would keep them.
  */
-export function relayHttp(base: string, auth: () => Promise<Record<string, string>>, fetchFn: typeof fetch = (...a) => fetch(...a)): Http {
+export function relayHttp(base: string, auth: () => Promise<Record<string, string>>, fetchFn: typeof fetch = (...a) => fetch(...a), wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Http {
   const jar = new Map<string, string>();
   const keep = (setCookie: string[]) => {
     for (const c of setCookie ?? []) {
@@ -18,13 +18,29 @@ export function relayHttp(base: string, auth: () => Promise<Record<string, strin
     }
   };
   const cookieHeader = () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
-  const send = async (url: string, method: "GET" | "POST", headers: Record<string, string>, body?: string) => {
-    const r = await fetchFn(`${base.replace(/\/$/, "")}/relay`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...(await auth()) },
-      body: JSON.stringify({ url, method, body, headers: { "User-Agent": DESKTOP_UA, ...(jar.size ? { Cookie: cookieHeader() } : {}), ...headers } }),
-    });
-    const out = (await r.json().catch(() => null)) as { status?: number; text?: string; setCookie?: string[] } | null;
+  const send = async (url: string, method: "GET" | "POST", headers: Record<string, string>, body?: string, tries = 0): Promise<{ status: number; text: string }> => {
+    let r: Response;
+    try {
+      r = await fetchFn(`${base.replace(/\/$/, "")}/relay`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(await auth()) },
+        body: JSON.stringify({ url, method, body, headers: { "User-Agent": DESKTOP_UA, ...(jar.size ? { Cookie: cookieHeader() } : {}), ...headers } }),
+      });
+    } catch {
+      // The server itself couldn't be reached for a moment: try again once before giving up.
+      if (tries < 1) {
+        await wait(2000);
+        return send(url, method, headers, body, tries + 1);
+      }
+      return { status: 503, text: JSON.stringify({ error: "server unreachable" }) };
+    }
+    const out = (await r.json().catch(() => null)) as { status?: number; text?: string; setCookie?: string[]; error?: string; retryAfter?: number } | null;
+    // The server's own per-minute cap: wait as it says and send again, instead of reporting the
+    // flight site as refusing (it never saw the request).
+    if (r.status === 429 && out?.error === "slow_down" && tries < 3) {
+      await wait(Math.min(60, Math.max(1, out.retryAfter ?? 10)) * 1000);
+      return send(url, method, headers, body, tries + 1);
+    }
     // The relay itself refused (signed out, too many searches a minute): report it like the site would.
     if (!r.ok || !out || out.status == null) return { status: r.status === 200 ? 502 : r.status, text: JSON.stringify(out ?? {}) };
     keep(out.setCookie ?? []);

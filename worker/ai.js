@@ -69,7 +69,9 @@ const val = (f) => (f ? f.stringValue ?? (f.integerValue != null ? Number(f.inte
 // Aviasales (Travelpayouts Data API) also goes through here: the token is added on the server and
 // never reaches the app.
 export const RELAY_HOSTS = { "www.google.com": "/travel/flights", "www.wizzair.com": "/", "be.wizzair.com": "/", "www.ryanair.com": "/api/", "api.travelpayouts.com": "/aviasales/v3/prices_for_dates" };
-const RELAY_PER_MINUTE = 40;
+// A search across many meeting cities sends a few hundred requests in a couple of minutes (the app
+// paces each site itself); the cap only stops runaway use.
+const RELAY_PER_MINUTE = 240;
 const relayUse = new Map(); // uid -> [minute, count]; best effort, per server instance
 export function relayAllowed(target) {
   let u;
@@ -111,8 +113,16 @@ async function relay(request, env) {
   }
   const method = req.method === "POST" ? "POST" : "GET";
   const t0 = Date.now();
-  const r = await fetch(req.url, { method, headers, body: method === "POST" ? String(req.body ?? "") : undefined, redirect: "follow" });
-  const text = await r.text();
+  let r, text;
+  try {
+    r = await fetch(req.url, { method, headers, body: method === "POST" ? String(req.body ?? "") : undefined, redirect: "follow" });
+    text = await r.text();
+  } catch (e) {
+    // The site couldn't be reached: say so as an answer (a thrown error reaches the browser as
+    // "Failed to fetch", with no reason).
+    console.log(JSON.stringify({ event: "relay", who: who === "probe" ? "probe" : "user", host: new URL(req.url).hostname, status: 0, error: String(e).slice(0, 120) }));
+    return json({ status: 502, text: JSON.stringify({ error: "unreachable" }), setCookie: [] });
+  }
   console.log(JSON.stringify({ event: "relay", who: who === "probe" ? "probe" : "user", host: new URL(req.url).hostname, status: r.status, ms: Date.now() - t0, bytes: text.length }));
   return json({ status: r.status, text, setCookie: r.headers.getSetCookie?.() ?? [] });
 }

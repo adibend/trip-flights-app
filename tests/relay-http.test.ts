@@ -21,10 +21,29 @@ describe("relayHttp", () => {
     expect(sent[1].body.headers.Cookie).toBe("RequestVerificationToken=abc");
   });
 
-  it("reports a refusal by the relay as a failed status", async () => {
-    const fake = (async () => new Response(JSON.stringify({ error: "slow_down" }), { status: 429 })) as unknown as typeof fetch;
-    const r = await relayHttp("https://srv", async () => ({}), fake).getText("https://www.google.com/travel/flights");
+  it("waits and sends again when the server says slow down, then reports it if it stays", async () => {
+    let calls = 0;
+    const waited: number[] = [];
+    const fake = (async () => (calls++, new Response(JSON.stringify({ error: "slow_down", retryAfter: 7 }), { status: 429 }))) as unknown as typeof fetch;
+    const r = await relayHttp("https://srv", async () => ({}), fake, async (ms) => void waited.push(ms)).getText("https://www.google.com/travel/flights");
     expect(r.status).toBe(429);
+    expect(calls).toBe(4);
+    expect(waited).toEqual([7000, 7000, 7000]);
+  });
+  it("a slow-down that clears gets the site's answer", async () => {
+    let calls = 0;
+    const fake = (async () => (++calls === 1 ? new Response(JSON.stringify({ error: "slow_down", retryAfter: 1 }), { status: 429 }) : new Response(JSON.stringify({ status: 200, text: "ok" })))) as unknown as typeof fetch;
+    const r = await relayHttp("https://srv", async () => ({}), fake, async () => {}).getText("https://www.google.com/travel/flights");
+    expect(r).toEqual({ status: 200, text: "ok" });
+  });
+  it("a moment when the server can't be reached is tried again once", async () => {
+    let calls = 0;
+    const fake = (async () => {
+      if (++calls === 1) throw new TypeError("Failed to fetch");
+      return new Response(JSON.stringify({ status: 200, text: "ok" }));
+    }) as unknown as typeof fetch;
+    const r = await relayHttp("https://srv", async () => ({}), fake, async () => {}).getText("https://www.google.com/travel/flights");
+    expect(r.status).toBe(200);
   });
 });
 
