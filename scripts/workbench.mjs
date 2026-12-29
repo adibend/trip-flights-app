@@ -302,6 +302,18 @@ await step("Search box: typing a country lists it, one tap opens the trip for it
   await page.getByText("When are you flying?").waitFor();
   await home();
 });
+await step("Android back button: closes, steps back, and leaves the app from the start screen", async () => {
+  await page.locator("#start-to").fill("Rome");
+  await page.locator("#start-to").press("Enter");
+  await page.getByText("When are you flying?").waitFor();
+  expect(await page.evaluate(() => window.__tf.back()), "back did nothing in the wizard");
+  expect(await page.evaluate(() => window.__tf.back()), "back did nothing on the wizard's first step");
+  await page.locator("#start-to").waitFor();
+  await openAccount();
+  expect(await page.evaluate(() => window.__tf.back()), "back didn't close the account card");
+  await page.locator("#acct-close").waitFor({ state: "detached" });
+  expect((await page.evaluate(() => window.__tf.back())) === false, "on the start screen back should leave the app");
+});
 await step("Wizard: Warsaw by city name, dates on the calendar, travellers, then the search runs", async () => {
   await page.locator("#start-to").fill("Warsaw");
   await page.locator("#start-to").press("Enter");

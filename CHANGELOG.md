@@ -4,6 +4,13 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.8.2
+- Search box with autocomplete: as you type (Hebrew or English), up to 6 matches appear under the box: countries, regions, cities and airports. One tap goes straight to the dates; Enter takes the first match. The phone's built-in list (which opened over the screen and found "Thessaloniki" for "Lon") is gone.
+- Countries work: "Italy", "איטליה", "England", "ארה\"ב"... stand for the country's main airports (up to 6, so the search stays quick).
+- Typing survives a screen update: a sync or search finishing while you type no longer takes the text box away, so the delete key keeps working.
+- Android back button: closes what is open (account, feedback, tour), steps back in the trip wizard, returns from a trip to the start screen, and leaves the app from the start screen.
+- The footer names all four price sources, Aviasales included.
+
 ## v2.8.1
 - A source that is down no longer stalls the search: when a site answers "HTTP 503" or can't be reached a few times in a row, it is switched off for that search, waiting requests end at once, and its failure is listed once (a Wizz outage had kept a search going for over 4 minutes with a long list of the same error).
 - Aviasales prices are found: one request per month of the trip's dates instead of one per day (Aviasales keeps the prices its users saw recently, so a single day was almost always empty). A code or date it doesn't know counts as no prices.

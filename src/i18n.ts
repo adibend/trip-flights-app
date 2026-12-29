@@ -509,7 +509,7 @@ const S = {
     reminderBody: "הגיע הזמן לבדוק מחירי טיסות. לחיצה מריצה חיפוש.",
     reminderSet: "תזכורת נקבעה ל-{time} כל יום",
     reminderDenied: "צריך לאשר התראות לאפליקציה בהגדרות הטלפון",
-    note: "מחירים בלי כבודה, לפי Google Flights,‏ Wizz Air ו-Ryanair. יש לוודא את המחיר באתר לפני הזמנה.",
+    note: "מחירים בלי כבודה, לפי Google Flights,‏ Wizz Air,‏ Ryanair ו-Aviasales. יש לוודא את המחיר באתר לפני הזמנה.",
   },
   en: {
     title: "Trip Flights",
@@ -1018,7 +1018,7 @@ const S = {
     reminderBody: "Time to check flight prices. Tap to run a search.",
     reminderSet: "Reminder set for {time} every day",
     reminderDenied: "Allow notifications for the app in the phone's settings",
-    note: "Prices without bags, from Google Flights, Wizz Air and Ryanair. Check the price on the site before booking.",
+    note: "Prices without bags, from Google Flights, Wizz Air, Ryanair and Aviasales. Check the price on the site before booking.",
   },
 } as const;
 

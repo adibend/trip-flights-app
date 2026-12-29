@@ -2839,6 +2839,39 @@ if (isNative()) {
     void pullRunner();
   });
   void syncRunner().then(() => pullRunner());
+  // Android's back button: close what is open, go back a step, and leave the app from the start screen.
+  void App.addListener("backButton", () => {
+    if (!backStep()) void App.exitApp();
+  });
+}
+
+/** One step back inside the app; false when there is nowhere to go back to (the start screen). */
+function backStep(): boolean {
+  if (state.tour != null) {
+    showTourStep(-1);
+    return true;
+  }
+  if (state.accountOpen || state.fb.open) {
+    state.accountOpen = false;
+    state.fb.open = false;
+    render();
+    return true;
+  }
+  if (state.screen === "wizard" && wiz) {
+    if (wiz.step === 1) {
+      wiz = null;
+      state.screen = "home";
+    } else wiz.step = (wiz.step - 1) as Wiz["step"];
+    render();
+    return true;
+  }
+  if (state.screen !== "home") {
+    state.screen = "home";
+    render();
+    window.scrollTo({ top: 0 });
+    return true;
+  }
+  return false;
 }
 render();
 // First visit to the web app: start the guided tour once (it can be replayed from the bottom of any screen).
@@ -2850,4 +2883,5 @@ if (workbench()) (window as unknown as { __tf: unknown }).__tf = {
   open: () => { state.screen = "trip"; state.tab = "flights"; render(); },
   home: () => { state.screen = "home"; render(); },
   redraw: () => render(),
+  back: () => backStep(),
 };
