@@ -73,3 +73,24 @@ describe("price re-check", () => {
     expect(r.observed).toBe(100);
   });
 });
+
+describe("a source that is down", () => {
+  it("is switched off after a few tries and reported once, not once per route and day", async () => {
+    let calls = 0;
+    const http: Http = {
+      async getText() { return { status: 200, text: "" }; },
+      async postJson() { calls++; return { status: 503, json: null }; },
+      async getJson() { return { rates: { USD: 1 }, date: "2026-12-16" }; },
+      async cookie() { return undefined; },
+    };
+    const said: string[] = [];
+    const s = createSearcher(http, "en", { google: false, wizz: true, ryanair: false, aviasales: false },
+      { blocked: (src, why) => said.push(`blocked ${src} ${why}`), failed: (src, why) => said.push(`failed ${src} ${why}`) },
+      { sleep: async () => {} });
+    const dates = ["2027-03-10", "2027-03-11", "2027-03-12", "2027-03-13", "2027-03-14", "2027-03-15", "2027-03-16"];
+    await s.legs(["TLV", "SDV"], ["WAW", "KRK", "BUD"], dates, 1);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/^blocked Wizz .*503/);
+    expect(calls).toBeLessThan(15);
+  }, 60000);
+});

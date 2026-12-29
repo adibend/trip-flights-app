@@ -33,8 +33,12 @@ const singAlt = [...SINGULAR.keys()].sort((a, b) => b.length - a.length).join("|
 const singRe = new RegExp(`${START}${PREFIX}(${singAlt}) (אחד|אחת)(?=$|[^\\u05D0-\\u05EA])`, "g");
 const oneRe = new RegExp(`${START}${PREFIX}(${nounAlt}) (אחד|אחת)(?=$|[^\\u05D0-\\u05EA])`, "g");
 
+// "שני ה-20 ק״ג" in a bags text means two 20 kg suitcases: feminine.
+const kgRe = new RegExp(`${START}${PREFIX}(${[...ALL_WORDS.keys()].sort((a, b) => b.length - a.length).join("|")}) (ה-?\\d+ ק[״"]ג)`, "g");
+
 export function heAgree(text: string): string {
   return text
+    .replace(kgRe, (_all, pre: string, glue: string, word: string, kg: string) => `${pre}${glue}${ALL_WORDS.get(word)![1]} ${kg}`)
     // "1 מזוודות" → "מזוודה אחת"; "2 מזוודות" → "שתי מזוודות"; "2 הנוסעים" → "שני הנוסעים".
     .replace(digitRe, (all, pre: string, n: string, the: string, noun: string) => {
       const [one, g] = NOUNS[noun];

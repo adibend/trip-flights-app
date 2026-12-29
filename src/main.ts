@@ -748,7 +748,9 @@ function holiday(legs: HolidayLeg[], list: Traveller[], share: boolean) {
 const groupLabel = (g: string) => (g === ALL ? t("bagsEveryone") : g);
 const unitLabel = (u: UnitPlan, share: boolean) => (share ? groupLabel(u.group) : `${u.group === ALL ? "" : u.group + " · "}${t("bagsPerson", { n: Number(u.name.split(" · ").pop()) })}`);
 
-const range = (min: number, max: number | null) => (max == null ? t("bagsFrom", { min: usd(min) }) : Math.round(min) === Math.round(max) ? usd(min) : `${usd(min)}–${usd(max)}`);
+const range = (min: number, max: number | null) => (max == null ? t("bagsFrom", { min: usd(min) }) : Math.round(min) === Math.round(max) ? usd(min) : ltr(`${usd(min)}–${usd(max)}`));
+/** A range or date span kept left-to-right inside Hebrew text ("$70–$467", not "$467–$70"). */
+const ltr = (s: string) => `\u2066${s}\u2069`;
 const kgList = (bags: number[]) => {
   const n = new Map<number, number>();
   for (const k of bags) n.set(k, (n.get(k) ?? 0) + 1);
@@ -1056,8 +1058,8 @@ function subtitle(): string {
   if (tr.kind === "simple") {
     const s = tr.simple;
     if (!codeList(s.to).length) return t("setupHint");
-    const span = (a: string, b: string) => (a === b ? shortDate(a) : `${shortDate(a)}–${shortDate(b)}`);
-    const dates = s.oneWay ? `${span(s.departFrom, s.departTo)} · ${t("oneWay")}` : s.departFrom === s.departTo && s.returnFrom === s.returnTo ? `${shortDate(s.departFrom)}–${shortDate(s.returnFrom)}` : `${span(s.departFrom, s.departTo)} · ${t("back")} ${span(s.returnFrom, s.returnTo)}`;
+    const span = (a: string, b: string) => (a === b ? shortDate(a) : ltr(`${shortDate(a)}–${shortDate(b)}`));
+    const dates = s.oneWay ? `${span(s.departFrom, s.departTo)} · ${t("oneWay")}` : s.departFrom === s.departTo && s.returnFrom === s.returnTo ? ltr(`${shortDate(s.departFrom)}–${shortDate(s.returnFrom)}`) : `${span(s.departFrom, s.departTo)} · ${t("back")} ${span(s.returnFrom, s.returnTo)}`;
     return `${dates} · ${travellers(s.pax)}`;
   }
   const m = M();

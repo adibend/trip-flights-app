@@ -62,8 +62,14 @@ function limiter(max: number, gapMs: number) {
   let active = 0;
   let last = 0;
   const queue: (() => void)[] = [];
-  return async <T,>(fn: () => Promise<T>): Promise<T> => {
+  return async <T,>(fn: () => Promise<T>, skip?: () => T | undefined): Promise<T> => {
     if (active >= max) await new Promise<void>((r) => queue.push(r));
+    // A job that waited in the queue while its source was switched off ends at once, without waiting its turn.
+    const skipped = skip?.();
+    if (skipped !== undefined) {
+      queue.shift()?.();
+      return skipped;
+    }
     active++;
     const wait = last + gapMs - Date.now();
     last = Math.max(Date.now(), last + gapMs);
@@ -98,16 +104,27 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
   const fetchedAt = new Date().toISOString();
   const withStops = new Map<string, Offer[]>();
 
+  // Each source's failure is reported once per search, not once per route and day.
+  const reported = new Set<string>();
+  const failOnce = (src: Source, msg: string) => {
+    const key = `${src}|${msg}`;
+    if (reported.has(key)) return;
+    reported.add(key);
+    ev.failed(NAMES[src], msg);
+  };
   const guarded = async (src: Source, fn: () => Promise<Offer[]>): Promise<Offer[]> => {
     for (let attempt = 0; attempt < 3; attempt++) {
       if (off.has(src)) return [];
       try {
-        const r = await limits[src](fn);
+        const r = await limits[src](fn, () => (off.has(src) ? [] : undefined));
         strikes.set(src, 0);
         return r.map((o) => ({ ...o, fetchedAt }));
       } catch (e) {
         const msg = (e as Error).message.slice(0, 80);
-        if (e instanceof GoogleBlocked || e instanceof WizzBlocked || e instanceof RyanairBlocked) {
+        // A site that is down (HTTP 5xx) or unreachable is treated like a refusal: after a few in a
+        // row it is switched off for this search, instead of trying every route and day again.
+        const outage = /HTTP 5\d\d|failed to fetch|network|timed? ?out|aborted/i.test(msg);
+        if (e instanceof GoogleBlocked || e instanceof WizzBlocked || e instanceof RyanairBlocked || outage) {
           const n = (strikes.get(src) ?? 0) + 1;
           strikes.set(src, n);
           if (n >= 5) {
@@ -119,13 +136,13 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
         } else if (attempt < 2) {
           await sleep(1500);
         } else {
-          ev.failed(NAMES[src], msg);
+          failOnce(src, msg);
           return [];
         }
       }
     }
     // Refused on every try: say so, so an empty result isn't mistaken for "no flights".
-    ev.failed(NAMES[src], "refused the request three times");
+    failOnce(src, "refused the request three times");
     return [];
   };
 
