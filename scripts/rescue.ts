@@ -12,6 +12,7 @@ import { cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import nodemailer from "nodemailer";
 import { relayHttp } from "../src/relay-http";
+import { ANON_EMAIL } from "../src/cloud";
 import { checkTrip } from "../src/check";
 import { DEFAULT_RULES, DEFAULT_SOURCES } from "../src/search";
 import { defaultMulti } from "../src/groups";
@@ -98,8 +99,18 @@ if (SAMPLE) {
   const logs = (await db.collection("logs").where("time", ">=", since).get()).docs.map((d) => d.data() as LogEntry);
   const cases = failedSearches(logs, since, (e) => e === ADMIN && env.RESCUE_ADMIN !== "1");
   summary(`${cases.length} search(es) without a price to rescue.`);
-  for (const c of cases.slice(0, 15)) {
+  for (const c0 of cases.slice(0, 15)) {
     try {
+      // A search made before signing in: find the account it belongs to now (the same id, or one
+      // that noted it). With no account there is no address: counted for the admin, not emailed.
+      let c = c0;
+      if (c.email === ANON_EMAIL) {
+        const same = await db.collection("users").doc(c.uid).get();
+        const owner = same.exists ? same : (await db.collection("users").where("anonUids", "array-contains", c.uid).limit(1).get()).docs[0];
+        if (!owner) { summary("- an anonymous search with no account yet: not emailed"); report.push(`anonymous ${c.uid.slice(0, 6)} · ${c.tripName}: no account, no address`); continue; }
+        c = { ...c, uid: owner.id, email: String(owner.data()?.email ?? "") };
+        if (!c.email) continue;
+      }
       const user = (await db.collection("users").doc(c.uid).get()).data() ?? {};
       const docs = (await db.collection("users").doc(c.uid).collection("trips").get()).docs;
       const doc = docs.find((d) => d.data().name === c.tripName);

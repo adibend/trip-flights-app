@@ -134,6 +134,38 @@ describe("accounts and admin on Firebase (emulators, real rules)", () => {
     expect(logs.some((l) => l.kind === "signin")).toBe(true);
   });
 
+  it("searches before signing in are kept: a new account keeps its anonymous id, an existing one notes it", async () => {
+    // Someone new searches without an account, then signs up: the same id, so the search is theirs.
+    const newcomer = person();
+    await newcomer.cloud.startAnonymous();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(newcomer.cloud.hasUser()).toBe(true);
+    newcomer.cloud.log("search", "Tel Aviv → Basel: no flights (9s)");
+    await new Promise((r) => setTimeout(r, 500));
+    const anonId = (newcomer.cloud as unknown as { auth: { currentUser: { uid: string } } }).auth.currentUser.uid;
+    await newcomer.cloud.signUp("newcomer@example.com", "secret123", "Newcomer");
+    const p = await newcomer.profile((x) => x.email === "newcomer@example.com");
+    expect(p.uid).toBe(anonId);
+    // Someone with an account searches signed out on a new phone, then signs in: the account notes the id.
+    const returning = person();
+    await returning.cloud.startAnonymous();
+    await new Promise((r) => setTimeout(r, 500));
+    const anon2 = (returning.cloud as unknown as { auth: { currentUser: { uid: string } } }).auth.currentUser.uid;
+    returning.cloud.log("search", "Tel Aviv → Rome: cheapest $310 (11s)");
+    await new Promise((r) => setTimeout(r, 500));
+    await returning.cloud.signIn("newcomer@example.com", "secret123");
+    await returning.profile((x) => (x.anonUids ?? []).includes(anon2));
+    // The admin sees both searches, marked anonymous, and can tell whose they are.
+    const logs = await admin.cloud.recentLogs();
+    const users = await admin.cloud.listUsers();
+    const owner = (uid: string) => users.find((u) => u.uid === uid || u.anonUids?.includes(uid))?.email;
+    const basel = logs.find((l) => l.message.startsWith("Tel Aviv → Basel"))!;
+    const rome = logs.find((l) => l.message.startsWith("Tel Aviv → Rome"))!;
+    expect([basel.email, rome.email]).toEqual(["anonymous", "anonymous"]);
+    expect(owner(basel.uid)).toBe("newcomer@example.com");
+    expect(owner(rome.uid)).toBe("newcomer@example.com");
+  });
+
   it("limits stay between 5 and 200", async () => {
     await admin.cloud.updateUser(friendUid, { aiDailyLimit: 1000 });
     expect((await admin.cloud.listUsers()).find((u) => u.uid === friendUid)?.aiDailyLimit).toBe(200);

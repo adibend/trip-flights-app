@@ -27,7 +27,7 @@ import { heAgree } from "./he-count";
 const heText = (s: string) => (getLang() === "he" ? heAgree(s) : s);
 import { BUNDLED, ageDays, bagsContext, bagsPrompt, groundedText, newer, planHoliday, type BagData, type HolidayLeg, type Traveller, type UnitPlan } from "./bags";
 import { AiError, askModel, proxyConfig, suggestHubs, type AiConfig, type AiRun } from "./ai";
-import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, FakeCloud, authMessage, today as todayIso, type Cloud, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Profile } from "./cloud";
+import { ADMIN_EMAIL, ANON_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, FakeCloud, authMessage, today as todayIso, type Cloud, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Profile } from "./cloud";
 import { DEFAULT_RULES, DEFAULT_SOURCES, type Rules, type Sources } from "./search";
 import { daysUntil, historyChart, lastChange, shareText, sparkline, type HistoryPoint } from "./extras";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -280,15 +280,16 @@ async function pullCloudTrips() {
   persist();
 }
 /** A line in the admin's activity log (only when signed in). */
+/** Logs a line for the admin: signed-in people and anonymous sessions (searches before signing in). */
 function logEvent(kind: LogKind, message: string) {
-  if (state.profile) void cloud().then((c) => c.log(kind, message)).catch(() => undefined);
+  if (state.profile || cloudInstance?.hasUser()) void cloud().then((c) => c.log(kind, message)).catch(() => undefined);
 }
 function report(where: string, e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
   void cloud().then((c) => c.reportError(where, msg)).catch(() => undefined);
 }
-window.addEventListener("error", (e) => state.profile && report("app", e.message));
-window.addEventListener("unhandledrejection", (e) => state.profile && report("app", e.reason));
+window.addEventListener("error", (e) => (state.profile || cloudInstance?.hasUser()) && report("app", e.message));
+window.addEventListener("unhandledrejection", (e) => (state.profile || cloudInstance?.hasUser()) && report("app", e.reason));
 
 async function aiConfig(): Promise<AiConfig> {
   if (!AI_URL) throw new AiError("notConfigured");
@@ -321,7 +322,8 @@ function searchHttp(): Http {
 /** Aviasales always goes through the server (it adds the token), on the phone too: signed-in users only. */
 let aviaRelay: Http | null = null;
 function aviaHttp(): Http | undefined {
-  if (!AI_URL || !state.profile) return undefined;
+  // Signed in or anonymous: the server accepts either session's token.
+  if (!AI_URL || !(state.profile || cloudInstance?.hasUser())) return undefined;
   aviaRelay ??= relayHttp(AI_URL, async () => ({ authorization: `Bearer ${await (await cloud()).idToken()}` }));
   return aviaRelay;
 }
@@ -393,7 +395,7 @@ function walletCard(x: Trip, i: number): string {
 
 function footer(): string {
   return `<div class="help-row"><button class="ghost" id="tour-start">${t("tourStart")}</button><button class="ghost" id="feedback">${t("fbOpen")}</button></div>
-  <p class="muted small foot">${t("note")}<br>${VERSION} (build ${BUILD}) · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>`;
+  <p class="muted small foot">${t("note")}${state.profile ? "" : `<br>${t("anonNote")}`}<br>${VERSION} (build ${BUILD}) · <a href="#" data-url="https://github.com/adibend/trip-flights-app/blob/main/docs/${getLang() === "he" ? "user-guide.he.md" : "user-guide.md"}">${t("guide")}</a></p>`;
 }
 
 function topBar(): string {
@@ -1783,6 +1785,16 @@ function adminView(): string {
   ${releasesCard(state.admin.rel, getLang() === "he" ? RELEASE_LABELS_HE : RELEASE_LABELS_EN, (x) => esc(String(x ?? "")), fmtTime, state.admin.users.filter((u) => u.build > 0).map((u) => ({ name: u.name || u.email, build: u.build })))}`;
 }
 
+/**
+ * Who a log line is about. An anonymous session shows as "anonymous a1b2c3"; once that person signed
+ * in (the same account, or one that noted the anonymous id), as their email "(before signing in)".
+ */
+function logWho(l: LogEntry): string {
+  if (l.email !== ANON_EMAIL) return l.email;
+  const owner = state.admin.users.find((u) => u.uid === l.uid || u.anonUids?.includes(l.uid));
+  return owner ? `${owner.email} ${t("logBeforeSignIn")}` : `${t("logAnon")} ${l.uid.slice(0, 6)}`;
+}
+
 /** The activity log: newest first, filtered by kind. */
 function activityCard(): string {
   const a = state.admin;
@@ -1791,7 +1803,7 @@ function activityCard(): string {
   return `<section class="card admin" id="sec-activity">
     <h2>${t("adminActivity")}</h2>
     <div class="seg">${kinds.map((k) => `<button data-logkind="${k}" class="${a.logKind === k ? "on" : ""}">${t(("log_" + k) as "log_all")}</button>`).join("")}</div>
-    ${list.length ? `<ul class="log-list">${list.map((l) => `<li class="lk-${l.kind}"><span class="muted small">${fmtTime(l.time)} · ${esc(l.email)}${l.build ? ` · ${t("build")} ${l.build}` : ""}</span><br><b>${t(("log_" + l.kind) as "log_all")}</b> ${esc(l.message)}</li>`).join("")}</ul>` : `<p class="muted small">${t("adminNoActivity")}</p>`}
+    ${list.length ? `<ul class="log-list">${list.map((l) => `<li class="lk-${l.kind}"><span class="muted small">${fmtTime(l.time)} · ${esc(logWho(l))}${l.build ? ` · ${t("build")} ${l.build}` : ""}</span><br><b>${t(("log_" + l.kind) as "log_all")}</b> ${esc(l.message)}</li>`).join("")}</ul>` : `<p class="muted small">${t("adminNoActivity")}</p>`}
   </section>`;
 }
 
@@ -1937,6 +1949,8 @@ async function startAccount() {
     if (!p) {
       pulled = "";
       if (state.screen === "admin") state.screen = "trip";
+      // Nobody signed in (first visit, or after signing out): an anonymous session logs the searches.
+      void cloud().then((c) => c.startAnonymous());
     }
     if (p && p.status !== "blocked") void pullCloudTrips().then(() => scheduleCloud());
     // Close the account card after signing in, unless the email still needs confirming.
@@ -2880,7 +2894,10 @@ async function loadRates() {
 }
 
 persist();
+// Signed in before: start at once. Otherwise a moment after the first screen, so searches made
+// before signing in are logged under an anonymous session (and kept when the person signs in).
 if (store.get<boolean>("signedIn", false) || localStorage.getItem("tripflights.workbench") === "1") void startAccount();
+else setTimeout(() => void startAccount(), 1500);
 void loadRates();
 void loadBags();
 // New version check: at start and every time the app comes back to the front (Android often keeps

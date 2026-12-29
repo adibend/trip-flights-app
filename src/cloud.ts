@@ -26,11 +26,15 @@ export interface Profile {
   aiTokens: number;
   tripCount: number;
   prefs: Prefs;
+  /** Anonymous ids this person used before signing in (their searches then are theirs). */
+  anonUids?: string[];
 }
 /** Settings that follow the person to any phone they sign in on. */
 export interface Prefs { lang?: "en" | "he"; currency?: string }
 export interface CloudTrip { id: string; name: string; kind: string; updatedAt: string; lowest: number | null; emailAlerts?: boolean; data: string }
 export interface CloudError { time: string; build: number; where: string; message: string }
+/** The email that log lines of an anonymous session carry. */
+export const ANON_EMAIL = "anonymous";
 /** One line of the activity log the admin sees: sign-ins, searches, AI use, errors, admin actions. */
 export type LogKind = "signin" | "search" | "ai" | "error" | "admin" | "feedback" | "alert";
 export interface LogEntry { time: string; uid: string; email: string; build: number; kind: LogKind; message: string }
@@ -52,7 +56,14 @@ export interface Cloud {
   myTrips(): Promise<CloudTrip[]>;
   reportError(where: string, message: string): void;
   savePrefs(prefs: Prefs): Promise<void>;
-  /** Adds a line to the activity log (no-op when signed out). */
+  /**
+   * Starts an anonymous session when nobody is signed in, so searches are logged under an anonymous
+   * id. Signing in later keeps that id's history (the same account, or noted on the account).
+   */
+  startAnonymous(): Promise<void>;
+  /** True when there is any session, anonymous included (the server accepts its token). */
+  hasUser(): boolean;
+  /** Adds a line to the activity log (anonymous sessions included; no-op with no session). */
   log(kind: LogKind, message: string): void;
   /** Newest activity across everyone (admin only). */
   recentLogs(max?: number): Promise<LogEntry[]>;
@@ -108,6 +119,7 @@ export function toProfile(uid: string, d: Record<string, any>): Profile {
     aiCalls: Number(d.aiCalls ?? 0),
     aiTokens: Number(d.aiTokens ?? 0),
     tripCount: Number(d.tripCount ?? 0),
+    anonUids: Array.isArray(d.anonUids) ? d.anonUids.map(String) : [],
     prefs: d.prefs && typeof d.prefs === "object" ? { lang: d.prefs.lang === "he" ? "he" : d.prefs.lang === "en" ? "en" : undefined, currency: typeof d.prefs.currency === "string" ? d.prefs.currency : undefined } : {},
   };
 }
@@ -117,6 +129,8 @@ export function toProfile(uid: string, d: Record<string, any>): Profile {
 export class FakeCloud implements Cloud {
   users = new Map<string, Profile & { password: string; trips: CloudTrip[]; errors: CloudError[] }>();
   private me: string | null = null;
+  /** The anonymous session's id when nobody is signed in. */
+  anon: string | null = null;
   private cb: (p: Profile | null) => void = () => undefined;
   constructor(private build: number) {
     const seed = (uid: string, email: string, name: string, status: Status, aiToday: number, trips: string[], err?: string) =>
@@ -135,13 +149,14 @@ export class FakeCloud implements Cloud {
       if (saved) {
         this.users = new Map(saved.users);
         this.me = saved.me;
+        this.anon = saved.anon ?? null;
         this.logs = saved.logs ?? [];
       }
     } catch { /* fresh start */ }
   }
   private save() {
     try {
-      localStorage.setItem("tripflights.fakeCloud", JSON.stringify({ users: [...this.users], me: this.me, logs: this.logs }));
+      localStorage.setItem("tripflights.fakeCloud", JSON.stringify({ users: [...this.users], me: this.me, anon: this.anon, logs: this.logs }));
     } catch { /* ignore */ }
   }
   private emit() {
@@ -153,9 +168,24 @@ export class FakeCloud implements Cloud {
     this.cb = cb;
     this.emit();
   }
+  async startAnonymous() {
+    if (this.me || this.anon) return;
+    this.anon = "anon-" + Math.random().toString(36).slice(2, 10);
+    this.save();
+  }
+  hasUser() {
+    return !!(this.me || this.anon);
+  }
+  /** Signing in keeps the anonymous session's history: noted on the account, as Firebase does. */
+  private adoptAnon(u: Profile) {
+    if (!this.anon) return;
+    u.anonUids = [...new Set([...(u.anonUids ?? []), this.anon])];
+    this.anon = null;
+  }
   async signIn(email: string, password: string) {
     const u = [...this.users.values()].find((x) => x.email === email.trim().toLowerCase());
     if (!u || u.password !== password) throw Object.assign(new Error("auth"), { code: "auth/invalid-credential" });
+    this.adoptAnon(u);
     this.me = u.uid;
     u.lastSeen = new Date().toISOString();
     u.build = this.build;
@@ -173,6 +203,7 @@ export class FakeCloud implements Cloud {
       lastSeen: new Date().toISOString(), build: this.build, aiDailyLimit: DEFAULT_AI_LIMIT, aiDay: "", aiToday: 0, aiCalls: 0, aiTokens: 0,
       tripCount: 0, password, trips: [], errors: [], prefs: {},
     });
+    this.adoptAnon(this.users.get(uid)!);
     this.me = uid;
     this.emit();
     this.log("signin", "created an account");
@@ -212,8 +243,8 @@ export class FakeCloud implements Cloud {
   logs: LogEntry[] = [];
   log(kind: LogKind, message: string) {
     const u = this.me ? this.users.get(this.me) : null;
-    if (!u) return;
-    this.logs.unshift({ time: new Date().toISOString(), uid: u.uid, email: u.email, build: this.build, kind, message: message.slice(0, 500) });
+    if (!u && !this.anon) return;
+    this.logs.unshift({ time: new Date().toISOString(), uid: u ? u.uid : this.anon!, email: u ? u.email : ANON_EMAIL, build: this.build, kind, message: message.slice(0, 500) });
     this.save();
   }
   async recentLogs(max = 100) {

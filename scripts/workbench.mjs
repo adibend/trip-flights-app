@@ -652,6 +652,17 @@ await step("Admin: sees everyone, approves, sets a limit, reads trips and errors
   await signOut();
   return "approved cousin with 10 AI requests a day";
 });
+await step("Searches before signing in are logged anonymously and kept with the account made after", async () => {
+  const r = await page.evaluate(() => {
+    const fc = window.__fakeCloud;
+    const anonLogs = fc.logs.filter((l) => l.email === "anonymous" && l.kind === "search");
+    const owners = anonLogs.map((l) => [...fc.users.values()].find((u) => u.uid === l.uid || (u.anonUids ?? []).includes(l.uid))?.email ?? null);
+    return { n: anonLogs.length, owners };
+  });
+  expect(r.n > 0, "searches made before signing in were not logged");
+  expect(r.owners.every((o) => o), "an anonymous search isn't linked to the account made afterwards");
+  return `${r.n} anonymous searches, kept with ${[...new Set(r.owners)].join(", ")}`;
+});
 await step("Approved user: AI unlocked with a daily allowance", async () => {
   await signInAs("cousin@example.com", "secret1");
   await goTab("flights");
