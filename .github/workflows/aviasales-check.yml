@@ -1,0 +1,28 @@
+# Checks that the Travelpayouts token (TRAVELPAYOUTS_TOKEN) answers with flight prices from the
+# Aviasales Data API. Prints the status and a few prices only, never the token.
+name: Aviasales token check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/aviasales-check.yml"]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+    steps:
+      - name: Ask Aviasales for prices
+        run: |
+          [ -n "$TOKEN" ] || { echo "No TRAVELPAYOUTS_TOKEN secret" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          for route in "TLV BSL" "TLV LON" "TLV CLJ"; do
+            set -- $route
+            for month in 2027-02 2027-07; do
+              r=$(curl -s -w '\n%{http_code}' -H "X-Access-Token: $TOKEN" "https://api.travelpayouts.com/aviasales/v3/prices_for_dates?origin=$1&destination=$2&departure_at=$month&one_way=true&direct=false&sorting=price&currency=usd&limit=30")
+              code=$(echo "$r" | tail -1); body=$(echo "$r" | sed '$d')
+              line=$(echo "$body" | jq -r --arg r "$1→$2 $month" '"\($r): success=\(.success) results=\((.data // []) | length) cheapest=\((.data // [])[0] | if . then "$\(.price) \(.airline) \(.departure_at[0:10]) stops=\(.transfers)" else "-" end) \(.error // "")"' 2>/dev/null || echo "$1→$2 $month: not JSON")
+              echo "HTTP $code · $line" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          done
