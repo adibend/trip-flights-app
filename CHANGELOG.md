@@ -4,6 +4,12 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.8.3
+- Web searches across many meeting cities work again: the server's per-minute cap (40) was hit by a 22-city search, and the app took the server's "slow down" as Google, Ryanair and Aviasales refusing, so it found no route. The cap is now 240 a minute; on "slow down" the app waits and sends again; a moment when the server can't be reached is retried.
+- A search that found nothing only because sources didn't answer keeps the earlier prices on screen, with a note to try again, instead of "no complete route".
+- Every place box (trip wizard, trip settings) shows matches as you type, like the start screen; a tap fills the place. The phone's built-in list is gone everywhere.
+- A country or region keeps its name: "Tel Aviv → Italy", and the box shows "Italy · country (…)" instead of airport codes.
+
 ## v2.8.2
 - Search box with autocomplete: as you type (Hebrew or English), up to 6 matches appear under the box: countries, regions, cities and airports. One tap goes straight to the dates; Enter takes the first match. The phone's built-in list (which opened over the screen and found "Thessaloniki" for "Lon") is gone.
 - Countries work: "Italy", "איטליה", "England", "ארה\"ב"... stand for the country's main airports (up to 6, so the search stays quick).
