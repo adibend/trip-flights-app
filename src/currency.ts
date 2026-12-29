@@ -22,10 +22,16 @@ export function setRates(r: Rates | null) {
   rates = r;
 }
 
-/** Today's ECB rates from USD (frankfurter.app, free, no key). */
+/** Today's ECB rates from USD (Frankfurter, free, no key; a second free source if it doesn't answer). */
 export async function fetchRates(http: Pick<Http, "getJson">): Promise<Rates> {
-  const d = await http.getJson("https://api.frankfurter.app/latest?from=USD&to=EUR,ILS");
-  return { date: d.date, EUR: d.rates.EUR, ILS: d.rates.ILS };
+  try {
+    const d = await http.getJson("https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,ILS");
+    if (d?.rates?.EUR > 0 && d?.rates?.ILS > 0) return { date: d.date, EUR: d.rates.EUR, ILS: d.rates.ILS };
+  } catch {
+    /* try the next source */
+  }
+  const d = await http.getJson("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json");
+  return { date: d.date, EUR: d.usd.eur, ILS: d.usd.ils };
 }
 
 /** Formats a USD amount in the chosen currency; falls back to USD until rates arrive. */

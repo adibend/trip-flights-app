@@ -54,8 +54,8 @@ describe("relayHttp open APIs", () => {
       urls.push(url);
       return new Response(JSON.stringify({ rates: { USD: 1.1 } }));
     }) as unknown as typeof fetch;
-    const j = await relayHttp("https://srv", async () => ({}), fake).getJson("https://api.frankfurter.app/latest?from=EUR&to=USD");
+    const j = await relayHttp("https://srv", async () => ({}), fake).getJson("https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD");
     expect(j.rates.USD).toBe(1.1);
-    expect(urls).toEqual(["https://api.frankfurter.app/latest?from=EUR&to=USD"]);
+    expect(urls).toEqual(["https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD"]);
   });
 });

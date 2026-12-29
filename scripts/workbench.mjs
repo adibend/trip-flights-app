@@ -84,7 +84,7 @@ function ryanair(url) {
 }
 function fx(url) {
   const u = new URL(url);
-  const from = u.searchParams.get("from");
+  const from = u.searchParams.get("base") ?? u.searchParams.get("from");
   const rates = from === "USD" ? { EUR: 1 / EUR_USD, ILS: 3.6 } : { USD: from === "EUR" ? EUR_USD : 1 / 3.6 };
   return { date: "2026-12-16", rates };
 }
