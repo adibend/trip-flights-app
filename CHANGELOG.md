@@ -4,6 +4,13 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.8.5
+- Bags for airlines without data: the screen says the cost can't be worked out (and which airlines are missing) instead of "no suitcase, $0", and offers no AI explanation for them.
+- The AI explanation gets readable names and which airlines have no data, and an answer that quotes the data's field names is not shown.
+- A flight with a stop says the bag is bought once for the whole ticket.
+- Airline codes from Aviasales show by name (Air India, Thai, Emirates, Qatar and 30 more).
+- The airline's own price leads: when Wizz Air or Ryanair prices the same flight as a search engine, its price is the one shown (e.g. $1,117 from Wizz instead of $918 from Google), with the other listed beside it.
+
 ## v2.8.4
 - Wizz Air works again in web searches: currency rates came from api.frankfurter.app, which stopped answering browsers (Frankfurter moved to frankfurter.dev), so converting Wizz's fares failed and Wizz was switched off as "Failed to fetch". Rates now come from the new address, with a second free source as a fallback.
 
