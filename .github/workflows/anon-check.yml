@@ -1,0 +1,20 @@
+name: Anonymous sign-in check
+# Is anonymous sign-in on in Firebase? Creates one anonymous session with the app's public key and
+# deletes it again. Prints only on/off and the error code.
+on:
+  push:
+    branches: [diag-relay]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          KEY=AIzaSyBxp8LBB8P0tiEniDcQ7BfbPJNyneZJVTU
+          r=$(curl -s -X POST "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$KEY" -H "content-type: application/json" -d '{"returnSecureToken":true}')
+          tok=$(echo "$r" | jq -r '.idToken // empty')
+          if [ -n "$tok" ]; then
+            echo "RESULT anonymous sign-in: ON"
+            curl -s -X POST "https://identitytoolkit.googleapis.com/v1/accounts:delete?key=$KEY" -H "content-type: application/json" -d "{\"idToken\":\"$tok\"}" > /dev/null && echo "RESULT test session deleted"
+          else
+            echo "RESULT anonymous sign-in: OFF ($(echo "$r" | jq -r '.error.message'))"
+          fi
