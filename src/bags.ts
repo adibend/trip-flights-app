@@ -505,6 +505,7 @@ export function bagsPrompt(context: string, lang: "he" | "en"): { system: string
       "Use ONLY the facts in the JSON you are given (the airlines' rules and the computed plan). Do not add prices, weights or rules that are not in it, and do not change the plan.",
       "Explain in 3–6 short sentences: which suitcases each group takes and why (the heaviest suitcase every flight allows), what to buy on each flight, one money-saving tip from the notes, and that low-cost prices are a range and the price at booking is final.",
       `Write in ${lang === "he" ? "Hebrew" : "English"}. Answer with JSON only: {"text":"..."}`,
+      ...(lang === "he" ? ["Correct Hebrew grammar: numbers agree with the noun's gender (שתי מזוודות, שני נוסעים, מזוודה אחת, שלוש טיסות, שלושה תיקים)."] : []),
     ].join(" "),
     user: context,
   };

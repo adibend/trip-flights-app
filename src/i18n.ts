@@ -1,3 +1,4 @@
+import { heAgree } from "./he-count";
 export type Lang = "he" | "en";
 
 const S = {
@@ -1037,7 +1038,9 @@ export function tLeg(key: keyof Dict["legs"], vars: Record<string, string | numb
   return fill(S[lang].legs[key], vars);
 }
 function fill(s: string, vars: Record<string, string | number>) {
-  return s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+  const out = s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+  // Hebrew: "1 מזוודות" → "מזוודה אחת", "2 מזוודות" → "שתי מזוודות" (gender agreement).
+  return lang === "he" && Object.keys(vars).length ? heAgree(out) : out;
 }
 
 export { money as usd } from "./currency";

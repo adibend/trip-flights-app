@@ -22,6 +22,9 @@ import { relayHttp } from "./relay-http";
 import { TOUR, highlight, tourCard } from "./tour";
 import { icon, type IconName } from "./icons";
 import { draftTrip } from "./assistant";
+import { heAgree } from "./he-count";
+/** AI text shown in Hebrew: numbers agree with the noun (שתי מזוודות, שני נוסעים). */
+const heText = (s: string) => (getLang() === "he" ? heAgree(s) : s);
 import { BUNDLED, ageDays, bagsContext, bagsPrompt, groundedText, newer, planHoliday, type BagData, type HolidayLeg, type Traveller, type UnitPlan } from "./bags";
 import { AiError, askModel, proxyConfig, suggestHubs, type AiConfig, type AiRun } from "./ai";
 import { ADMIN_EMAIL, AI_LIMIT_MAX, AI_LIMIT_MIN, FakeCloud, authMessage, today as todayIso, type Cloud, type CloudError, type CloudTrip, type LogEntry, type LogKind, type Profile } from "./cloud";
@@ -818,7 +821,8 @@ async function explainBags() {
     const ctx = bagsContext(holiday(legs, list, share), getLang());
     const { system, user } = bagsPrompt(ctx, getLang());
     const answer = await askModel(nativeHttp, await aiConfig(), system, user);
-    const text = groundedText(answer, ctx);
+    const grounded = groundedText(answer, ctx);
+    const text = grounded && getLang() === "he" ? heAgree(grounded) : grounded;
     state.bagAi = { ...state.bagAi, busy: false, text: text ?? "", error: text ? "" : t("bagsAiUngrounded") };
     logEvent("ai", `Bags explained${text ? "" : " (answer not shown: numbers not in the data)"}: ${[...new Set(legs.map((l) => l.airline))].join(" / ")}`);
   } catch (e) {
@@ -1854,7 +1858,7 @@ const aiLeft = () => {
 function aiCard(): string {
   const run = aiRunOf();
   const list = run ? `<p class="small"><b>${esc(run.note || t("aiSuggested"))}</b></p>
-    <ul class="ai-list">${run.suggestions.map((sg) => `<li><div class="row-head"><b>${esc(place(sg.code))} <small class="muted">${sg.code}</small></b><span class="ai-out">${esc(aiOutcome(sg.code))}</span></div><p class="muted small">${esc(sg.why)}</p></li>`).join("")}</ul>
+    <ul class="ai-list">${run.suggestions.map((sg) => `<li><div class="row-head"><b>${esc(place(sg.code))} <small class="muted">${sg.code}</small></b><span class="ai-out">${esc(aiOutcome(sg.code))}</span></div><p class="muted small">${esc(heText(sg.why))}</p></li>`).join("")}</ul>
     ${run.suggestions.length ? "" : `<p class="muted small">${t("aiNone")}</p>`}
     <p class="muted small">${esc(run.model)} · ${fmtTime(run.time)}</p>` : `<p class="muted small">${t("aiIntro")}</p>`;
   return `<section class="card ai-card" id="sec-ai">
@@ -1880,7 +1884,7 @@ function assistantCard(): string {
   return `<section class="card ask-card" id="sec-ask">
     <h2>${t("askTitle")}</h2>
     ${turns.length ? `<div class="ask-thread">${turns.map((x) => `<p class="bubble ${x.who}" dir="auto">${esc(x.text)}</p>`).join("")}</div>` : ""}
-    ${n && !follow ? `<div class="ask-note"><p><b>${esc(t("askDone"))}</b></p>${n.summary ? `<p dir="auto">${esc(n.summary)}</p>` : ""}${n.questions.length ? `<p class="small muted">${t("askCheck")}</p><ul>${n.questions.map((q) => `<li dir="auto">${esc(q)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+    ${n && !follow ? `<div class="ask-note"><p><b>${esc(t("askDone"))}</b></p>${n.summary ? `<p dir="auto">${esc(heText(n.summary))}</p>` : ""}${n.questions.length ? `<p class="small muted">${t("askCheck")}</p><ul>${n.questions.map((q) => `<li dir="auto">${esc(heText(q))}</li>`).join("")}</ul>` : ""}</div>` : ""}
     ${follow && n ? `<p class="small muted">${t("askDone")}</p>` : ""}
     <textarea id="ask-text" rows="3" dir="auto" placeholder="${esc(follow ? t("askReplyHint") : t("askHint"))}">${esc(state.askText)}</textarea>
     ${state.askError ? `<p class="error">${esc(state.askError)}</p>` : ""}
