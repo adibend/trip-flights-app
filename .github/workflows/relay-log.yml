@@ -1,0 +1,24 @@
+name: Relay log check
+# Which flight sites the server's relay reached in the last 2 hours: host, status, time only.
+on:
+  push:
+    branches: [diag-relay]
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query the server's logs
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          now=$(($(date +%s)*1000)); from=$((now-2*3600*1000))
+          body=$(jq -nc --argjson f $from --argjson t $now '{queryId:"relay-adhoc",timeframe:{from:$f,to:$t},view:"events",limit:1000,
+            parameters:{filters:[{key:"$workers.scriptName",operation:"eq",type:"string",value:"trip-flights-ai"}]}}')
+          curl -s -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/observability/telemetry/query" \
+            -H "Authorization: Bearer $CF_TOKEN" -H "content-type: application/json" -d "$body" > out.json
+          echo "success: $(jq -r '.success' out.json)  errors: $(jq -c '.errors' out.json | cut -c1-300)"
+          echo "--- relay calls in the last 2 hours: count who host status"
+          jq -r '[.. | objects | select(.event? == "relay")] | .[] | "\(.who) \(.host) \(.status)"' out.json | sort | uniq -c | sort -rn | head -40
+          echo "--- Aviasales calls by minute (UTC)"
+          jq -r '.. | objects | select(has("$metadata") and (.source? | type) == "object" and .source.event? == "relay" and .source.host? == "api.travelpayouts.com") | "\((.timestamp // 0) / 1000 | strftime("%H:%M")) \(.source.who) \(.source.status) \(.source.bytes)b"' out.json | sort | uniq -c | head -40
