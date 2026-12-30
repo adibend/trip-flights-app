@@ -12,7 +12,7 @@ jobs:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          now=$(($(date +%s)*1000)); from=$((now-12*3600*1000))
+          now=$(($(date +%s)*1000)); from=$((now-4*3600*1000))
           body=$(jq -nc --argjson f $from --argjson t $now '{queryId:"relay-adhoc",timeframe:{from:$f,to:$t},view:"events",limit:2000,
             parameters:{filters:[{key:"$workers.scriptName",operation:"eq",type:"string",value:"trip-flights-ai"}]}}')
           curl -s -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/observability/telemetry/query" \
@@ -20,7 +20,7 @@ jobs:
           echo "success: $(jq -r '.success' out.json)"
           echo "--- relay calls (12h): count who host status"
           jq -r '[.. | objects | select(.event? == "relay")] | .[] | "\(.who) \(.host) \(.status)"' out.json | sort | uniq -c | sort -rn | head -30
-          echo "--- relay calls by hour (UTC), users only"
-          jq -r '.. | objects | select(has("$metadata") and (.source? | type) == "object" and .source.event? == "relay" and .source.who? == "user") | (.timestamp / 1000 | strftime("%m-%d %H:00"))' out.json | sort | uniq -c
+          echo "--- user relay calls by minute (UTC) and host"
+          jq -r '.. | objects | select(has("$metadata") and (.source? | type) == "object" and .source.event? == "relay" and .source.who? == "user") | "\((.timestamp / 1000) | strftime("%H:%M")) \(.source.host) \(.source.status)"' out.json | sort | uniq -c
           echo "--- requests by path (12h)"
           jq -r '.. | objects | select(has("$workers")) | .["$workers"].event.request.url? // empty | sub("https?://[^/]+"; "") | sub("\\?.*"; "")' out.json | sort | uniq -c | sort -rn | head -15
