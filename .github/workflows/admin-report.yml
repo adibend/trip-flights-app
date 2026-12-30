@@ -1,0 +1,22 @@
+name: Admin report
+# Checks the Firebase key and emails the admin the last day's activity and the admin's trips.
+# The public log shows only counts.
+on:
+  push:
+    branches: [diag-relay]
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Report
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: |
+          mkdir -p /tmp/r && cp diag/admin-report.mjs /tmp/r/ && cd /tmp/r
+          npm init -y >/dev/null && npm i firebase-admin@13 nodemailer@6 >/dev/null 2>&1
+          node admin-report.mjs
