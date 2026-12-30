@@ -4,6 +4,12 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.8.6
+- Searches made before signing in are recorded: with nobody signed in, an anonymous session logs the searches (no name or email). Signing up turns that session into the account, so its searches are the account's; signing in to an existing account notes the anonymous id on it. The admin's activity log shows "anonymous a1b2c3", or the person's email "(before signing in)".
+- The daily rescue finds the account an anonymous search belongs to; with no account it is only counted for the admin.
+- Anonymous sessions on Android also get Aviasales prices.
+- A line on the start screen says searches are recorded anonymously.
+
 ## v2.8.5
 - Bags for airlines without data: the screen says the cost can't be worked out (and which airlines are missing) instead of "no suitcase, $0", and offers no AI explanation for them.
 - The AI explanation gets readable names and which airlines have no data, and an answer that quotes the data's field names is not shown.
