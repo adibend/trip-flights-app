@@ -4,6 +4,11 @@ Every push to `main` is built and tested; only tagged versions are published to 
 Major versions bundle a set of features that are switched on together.
 
 
+## v2.8.7
+- Meeting cities are screened first with Aviasales' recent prices: only the 6 cheapest (plus cities you added) get the full live search, so a 22-city trip sends far fewer requests and is blocked less. Skipped cities are listed with Aviasales' rough price.
+- Sources that didn't answer some requests are asked once more after a minute; what was already found is kept.
+- A partial result says which sources answered and which didn't, and to search again in a few minutes.
+
 ## v2.8.6
 - Searches made before signing in are recorded: with nobody signed in, an anonymous session logs the searches (no name or email). Signing up turns that session into the account, so its searches are the account's; signing in to an existing account notes the anonymous id on it. The admin's activity log shows "anonymous a1b2c3", or the person's email "(before signing in)".
 - The daily rescue finds the account an anonymous search belongs to; with no account it is only counted for the admin.
