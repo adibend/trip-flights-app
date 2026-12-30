@@ -42,7 +42,7 @@ const trip = {
   id: "t1", name: "Tel Aviv → Basel", kind: "simple" as const, multi: defaultMulti(), rules: { ...DEFAULT_RULES }, lastPrices: {},
   simple: { from: "TLV", to: "BSL", departFrom: "2027-08-01", departTo: "2027-08-03", oneWay: false, returnFrom: "2027-08-12", returnTo: "2027-08-14", pax: 4 },
 };
-const result = (over: Partial<CheckResult>): CheckResult => ({ time: "", best: null, byCity: {}, legs: {}, observed: {}, snapshot: { legs: {}, alts: {}, destFlights: [] }, dropped: [], ...over });
+const result = (over: Partial<CheckResult>): CheckResult => ({ time: "", best: null, byCity: {}, legs: {}, observed: {}, snapshot: { legs: {}, alts: {}, destFlights: [] }, dropped: [], missing: [], ...over });
 const offer = (from: string, to: string, d: string, usd: number, stops = 0): Offer => ({ source: "google", from, to, depDate: d, depTime: "10:00", totalUsd: usd, pax: 4, airlines: ["Swiss"], stops, bookUrl: "g" });
 
 describe("the trip saved to the account", () => {

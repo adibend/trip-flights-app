@@ -89,7 +89,7 @@ describe("a search with no price always gets an answer", () => {
     const { a, fb } = await answer("BSL");
     expect(fb!.refused).toEqual(["Google"]);
     expect(a).toMatchObject({ title: "fbRefused", note: "fbRefusedNote" });
-  });
+  }, 30_000); // a refusing source is asked once more at the end
 
   it("stops allowed and still nothing: no 'direct' wording", async () => {
     table = {};

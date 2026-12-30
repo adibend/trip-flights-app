@@ -2622,6 +2622,7 @@ async function runSearch() {
   try {
     if (tr.kind === "simple") say(t("searchRoute", { from: places(tr.simple.from), to: places(tr.simple.to) }));
     const r = await checkTrip(searchHttp(), tr, getLang(), state.sources, {
+      retrying: (src) => say(t("retrying", { src: src.join(", ") })),
       blocked: (src, reason) => say(t("blocked", { src, reason })),
       failed: (src, reason) => say(t("failed", { src, err: reason })),
       rechecked: (key, before, after, ok) => say(t(ok ? "recheckOk" : "recheckBad", { what: key.split("|").slice(1, 4).join(" "), before: usd(before), after: usd(after) })),
@@ -2642,16 +2643,23 @@ async function runSearch() {
         fb.nearby.length ? `nearby ${fb.nearby.map((x) => `${x.code} $${x.best}`).join(", ")}` : "nearby: none",
         fb.refused?.length ? `no answer from ${fb.refused.join(", ")}` : "",
       ].filter(Boolean).join("; ") : "";
-      logEvent("search", `${tr.name || defaultName(tr)}: ${r.best != null ? `cheapest $${Math.round(r.best)}` : `no flights${why ? ` (${why})` : ""}`} (${Math.round((Date.now() - (state.prog?.start ?? Date.now())) / 1000)}s)`);
+      logEvent("search", `${tr.name || defaultName(tr)}: ${r.best != null ? `cheapest $${Math.round(r.best)}` : `no flights${why ? ` (${why})` : ""}`}${r.missing.length && r.best != null ? ` (partial: no answer from ${r.missing.join(", ")})` : ""} (${Math.round((Date.now() - (state.prog?.start ?? Date.now())) / 1000)}s)`);
       say(state.summary);
     } else {
       const ok = r.multiSaved?.plans.filter((p) => p.complete).length ?? 0;
       state.summary = ok ? t("done", { n: ok }) : t("noneFound");
-      logEvent("search", `${tr.name || defaultName(tr)}: ${ok} itineraries (${Math.round((Date.now() - (state.prog?.start ?? Date.now())) / 1000)}s)`);
+      logEvent("search", `${tr.name || defaultName(tr)}: ${ok} itineraries${r.missing.length ? ` (partial: no answer from ${r.missing.join(", ")})` : ""} (${Math.round((Date.now() - (state.prog?.start ?? Date.now())) / 1000)}s)`);
       say(state.summary);
       if (r.multiSaved?.rejected.length) say(t("rejectedN", { n: r.multiSaved.rejected.length }));
     }
-    if (r.dropped.includes("Google")) say(t("googleTip"));
+    // Sources that didn't answer even on the second pass: say which did and which didn't.
+    if (r.missing.length) {
+      const asked = (["google", "wizz", "ryanair", "aviasales"] as const).filter((k) => state.sources[k] && (k !== "aviasales" || aviaHttp())).map((k) => SRC_NAME[k]);
+      const answered = asked.filter((n) => !r.missing.includes(n));
+      const note = t("partial", { missing: r.missing.join(", "), answered: answered.join(", ") || "—" });
+      state.summary = `${state.summary} ${note}`.trim();
+      say(note);
+    }
     if (keepsLast(tr, r)) {
       state.summary = t("keptLast", { src: r.dropped.join(", ") });
       say(state.summary);

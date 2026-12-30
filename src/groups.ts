@@ -58,7 +58,7 @@ export interface Plan {
 
 export interface Rejection {
   hub: Stopover;
-  reason: "noToDest" | "lateToDest" | "noToHub" | "noDates";
+  reason: "noToDest" | "lateToDest" | "noToHub" | "noDates" | "screened" | "screenedNoData";
   vars: Record<string, string>;
 }
 
@@ -151,7 +151,47 @@ export interface PlanResult {
   rejected: Rejection[];
 }
 
-export async function planMulti(t: MultiTrip, search: LegSearch, onHub?: (h: Stopover) => void, onHubDone?: (h: Stopover, done: number, total: number) => void): Promise<PlanResult> {
+/** How many meeting cities get the full live search after the quick Aviasales screen. */
+export const SCREEN_KEEP = 6;
+
+/**
+ * A quick first look with Aviasales' recent prices (one request per route and month): each meeting
+ * city's rough cost (every group to it + the shared flight on). Only the cheapest few go on to the
+ * full live search; the rest are listed as skipped. Cities the person added themselves are always
+ * searched, and with too little Aviasales data nothing is skipped.
+ */
+export async function screenHubs(t: MultiTrip, hubs: Stopover[], search: LegSearch, keep = SCREEN_KEEP): Promise<{ kept: Stopover[]; skipped: Rejection[] }> {
+  if (hubs.length <= keep) return { kept: hubs, skipped: [] };
+  const dest = codeList(t.dest);
+  const all = totalPax(t);
+  const destLast = t.destBy.slice(0, 10);
+  const meet = dateRange(t.meetFrom, t.meetTo);
+  const toDestDates = dateRange(addDays(t.meetFrom, t.meetDaysMin), destLast).filter((d) => d <= destLast);
+  const mine = new Set([...codeList(t.extraHubs), ...codeList(t.aiHubs ?? "")].map((c) => cityOf(c).en));
+  const est = await Promise.all(hubs.map(async (hub) => {
+    try {
+      const parts = await Promise.all([
+        ...t.groups.map(async (g) => cheapest(await search(codeList(g.via).length ? codeList(g.via) : codeList(g.home), hub.airports, meet, paxOf(g)))?.totalUsd),
+        (async () => cheapest(await search(hub.airports, dest, toDestDates, all))?.totalUsd)(),
+      ]);
+      return parts.every((x) => x != null) ? parts.reduce<number>((sum, x) => sum + (x ?? 0), 0) : null;
+    } catch {
+      return null;
+    }
+  }));
+  const priced = hubs.flatMap((hub, i) => { const e = est[i]; return e == null ? [] : [{ hub, est: e }]; }).sort((a, b) => a.est - b.est);
+  if (priced.length < 3) return { kept: hubs, skipped: [] }; // too little data to judge
+  const keepSet = new Set([...priced.slice(0, keep).map((x) => x.hub.en), ...hubs.filter((h) => mine.has(h.en)).map((h) => h.en)]);
+  const skipped = hubs.filter((h) => !keepSet.has(h.en)).map((hub): Rejection => {
+    const e = est[hubs.indexOf(hub)];
+    return e == null
+      ? { hub, reason: "screenedNoData", vars: { hub: hub.en } }
+      : { hub, reason: "screened", vars: { hub: hub.en, est: `$${Math.round(e)}`, n: String(keep) } };
+  });
+  return { kept: hubs.filter((h) => keepSet.has(h.en)), skipped };
+}
+
+export async function planMulti(t: MultiTrip, search: LegSearch, onHub?: (h: Stopover) => void, onHubDone?: (h: Stopover, done: number, total: number) => void, screen?: LegSearch): Promise<PlanResult> {
   const dest = codeList(t.dest);
   const all = totalPax(t);
   const destLast = t.destBy.slice(0, 10);
@@ -174,7 +214,12 @@ export async function planMulti(t: MultiTrip, search: LegSearch, onHub?: (h: Sto
 
   const plans: Plan[] = [];
   const rejected: Rejection[] = [];
-  const hubList = hubsFor(t);
+  let hubList = hubsFor(t);
+  if (screen) {
+    const s = await screenHubs(t, hubList, screen);
+    hubList = s.kept;
+    rejected.push(...s.skipped);
+  }
   let doneHubs = 0;
   await Promise.all(hubList.map((hub) => (async () => {
     onHub?.(hub);

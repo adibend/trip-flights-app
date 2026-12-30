@@ -74,7 +74,8 @@ export async function runChecks(force: boolean): Promise<{ ran: boolean; results
   let drops = 0;
   for (const tr of st.trips.slice(0, 3)) {
     try {
-      const r = await checkTrip(runnerHttp, tr, st.lang, st.sources, { blocked() {}, failed() {} });
+      // The background runner has little time: no pause-and-retry here (the next check covers it).
+      const r = await checkTrip(runnerHttp, tr, st.lang, st.sources, { blocked() {}, failed() {} }, { retry: false });
       const alerts = compareSnapshots(tr.snapshot, r.snapshot, st.thresholds);
       drops += alerts.length;
       tr.snapshot = r.snapshot;

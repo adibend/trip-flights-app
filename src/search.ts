@@ -12,6 +12,8 @@ import { RyanairBlocked, searchRyanair } from "./ryanair";
 import { searchAviasales } from "./aviasales";
 
 export interface SearchEvents {
+  /** Some sources didn't answer: one more pass for them after a short pause. */
+  retrying?(sources: string[]): void;
   blocked(source: string, reason: string): void;
   failed(source: string, reason: string): void;
   rechecked?(key: string, before: number, after: number, confirmed: boolean): void;
@@ -120,9 +122,11 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
     reported.add(key);
     ev.failed(NAMES[src], msg);
   };
+  /** An empty answer that means "the source didn't answer", not "no flights": retried at the end. */
+  const noAnswer = (): Offer[] => Object.assign([] as Offer[], { noAnswer: true });
   const guarded = async (src: Source, fn: () => Promise<Offer[]>): Promise<Offer[]> => {
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (off.has(src)) return [];
+      if (off.has(src)) return noAnswer();
       try {
         const r = await limits[src](fn, () => (off.has(src) ? [] : undefined));
         strikes.set(src, 0);
@@ -138,26 +142,27 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
           if (n >= 5) {
             if (!off.has(src)) ev.blocked(NAMES[src], msg);
             off.add(src);
-            return [];
+            return noAnswer();
           }
           await sleep(3000 * n); // back off: 3s, 6s, 9s...
         } else if (attempt < 2) {
           await sleep(1500);
         } else {
           failOnce(src, msg);
-          return [];
+          return noAnswer();
         }
       }
     }
     // Refused on every try: say so, so an empty result isn't mistaken for "no flights".
     failOnce(src, "refused the request three times");
-    return [];
+    return noAnswer();
   };
 
   /** Fetches one source's prices for a route and day; re-fetches once if the cheapest moved >5%. */
   const verified = async (src: Source, from: string, to: string, date: string, pax: number, fn: () => Promise<Offer[]>, fresh = fn) => {
     const key = priceKey(src, from, to, date, pax);
     let offers = await guarded(src, fn);
+    if ((offers as { noAnswer?: boolean }).noAnswer) return offers;
     const now = minPrice(offers);
     const before = previous[key];
     if (now != null && before != null && Math.abs(now - before) / before > 0.05) {
@@ -173,8 +178,14 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
     return offers;
   };
 
+  // Requests a source didn't answer: asked again by retryUnanswered(), the rest come from the cache.
+  const unanswered = new Set<string>();
   const cached = (key: string, fn: () => Promise<Offer[]>) => {
-    if (!cache.has(key)) cache.set(key, fn());
+    if (!cache.has(key))
+      cache.set(key, fn().then((r) => {
+        if ((r as { noAnswer?: boolean }).noAnswer) unanswered.add(key);
+        return r;
+      }));
     return cache.get(key)!;
   };
 
@@ -228,5 +239,21 @@ export function createSearcher(http: Http, lang: "he" | "en", sources: Sources, 
   const stopped = (froms: string[], tos: string[]): Offer[] =>
     mergeSources(froms.flatMap((f) => tos.flatMap((t) => withStops.get(`${f}-${t}`) ?? [])));
 
-  return { legs, stopped, dropped: () => [...off].map((s) => NAMES[s]), observed: () => observed };
+  /** Sources that didn't answer at least one request (switched off, or refused). */
+  const missing = () => [...new Set([...off, ...[...unanswered].map((k) => k.split("-")[0] as Source)])].map((s) => NAMES[s]);
+  /**
+   * Gets ready for one more pass over what didn't answer: switched-off sources come back and their
+   * requests are forgotten, so the same search asks only those again (answers already in are kept).
+   */
+  const retryUnanswered = () => {
+    const n = unanswered.size;
+    for (const k of unanswered) cache.delete(k);
+    unanswered.clear();
+    off.clear();
+    strikes.clear();
+    withStops.clear();
+    return n;
+  };
+
+  return { legs, stopped, dropped: () => [...off].map((s) => NAMES[s]), missing, retryUnanswered, observed: () => observed };
 }

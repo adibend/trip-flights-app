@@ -100,3 +100,30 @@ describe("a source that is down", () => {
     expect(calls).toBeLessThan(15);
   }, 60000);
 });
+
+describe("one more pass for what didn't answer", () => {
+  it("asks again only the requests that got no answer, and the result fills in", async () => {
+    let down = true;
+    const asked: string[] = [];
+    const answer = { success: true, data: [{ origin_airport: "TLV", destination_airport: "WAW", price: 99, airline: "W6", departure_at: "2027-03-10T06:00:00+02:00", transfers: 0 }] };
+    const avia = {
+      async getJson(u: string) {
+        asked.push(u);
+        if (down && u.includes("WAW")) throw new Error("HTTP 503");
+        return u.includes("WAW") ? answer : { success: true, data: [] };
+      },
+    } as unknown as Http;
+    const none: Http = { getText: async () => ({ status: 200, text: "" }), postJson: async () => ({ status: 200, json: {} }), getJson: async () => ({}), cookie: async () => undefined };
+    const s = createSearcher(none, "en", { google: false, wizz: false, ryanair: false, aviasales: true }, { blocked() {}, failed() {} }, { avia, sleep: async () => {} });
+    const first = await s.legs(["TLV"], ["WAW", "KRK"], ["2027-03-10"], 1);
+    expect(first).toEqual([]);
+    expect(s.missing()).toEqual(["Aviasales"]);
+    const before = asked.length;
+    down = false;
+    expect(s.retryUnanswered()).toBe(1);
+    const second = await s.legs(["TLV"], ["WAW", "KRK"], ["2027-03-10"], 1);
+    expect(second.map((o) => o.totalUsd)).toEqual([99]);
+    expect(asked.slice(before).every((u) => u.includes("WAW"))).toBe(true); // Krakow came from the cache
+    expect(s.missing()).toEqual([]);
+  }, 30_000);
+});

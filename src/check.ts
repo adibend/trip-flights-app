@@ -1,6 +1,7 @@
 // One price check of one trip. Used by the search button and by the background runner.
 import type { Http } from "./http";
 import type { Offer } from "./types";
+import type { LegSearch } from "./groups";
 import { createSearcher, type Rules, type SearchEvents, type Sources } from "./search";
 import { bestCombos, codeList, simpleLegs, type Fallback, type SimpleSaved, type SimpleTrip } from "./simple";
 import { nearbyAirports } from "./coords";
@@ -26,6 +27,8 @@ export interface CheckResult {
   observed: Record<string, number>;
   snapshot: Snapshot;
   dropped: string[];
+  /** Sources that still didn't answer some requests after the retry: the result may be partial. */
+  missing: string[];
 }
 
 const arrowOf = (lang: "he" | "en") => (lang === "he" ? " ← " : " → ");
@@ -33,10 +36,32 @@ const places = (list: string, lang: "he" | "en") => [...new Set(codeList(list).m
 
 export async function checkTrip(
   http: Http, t: CheckInput, lang: "he" | "en", sources: Sources, ev: SearchEvents & { progress?(msg: string): void; step?(done: number, total: number, label: string): void },
-  opts: { fallback?: boolean; sleep?: (ms: number) => Promise<void>; avia?: Http } = {},
+  opts: { fallback?: boolean; sleep?: (ms: number) => Promise<void>; avia?: Http; retryWaitMs?: number; screen?: boolean; retry?: boolean } = {},
 ): Promise<CheckResult> {
   const failed = new Set<string>();
   const searcher = createSearcher(http, lang, sources, { ...ev, failed: (src, reason) => { failed.add(src); ev.failed(src, reason); } }, { rules: t.rules, previous: t.lastPrices, sleep: opts.sleep, avia: opts.avia });
+  // The quick Aviasales screen for meeting cities (its own searcher: Aviasales only).
+  const screen = t.kind === "group" && opts.avia && sources.aviasales && opts.screen !== false
+    ? createSearcher(http, lang, { google: false, wizz: false, ryanair: false, aviasales: true }, { blocked() {}, failed() {} }, { rules: t.rules, sleep: opts.sleep, avia: opts.avia }).legs
+    : undefined;
+  let r = await checkOnce(searcher, failed, t, lang, ev, { ...opts, screen });
+  // Sources that didn't answer get one more pass after a pause (blocks are usually short); answers
+  // already in come from the cache, so only the missing requests are sent again.
+  const missing = searcher.missing();
+  if (missing.length && opts.retry !== false) {
+    ev.retrying?.(missing);
+    await (opts.sleep ?? ((ms: number) => new Promise((res) => setTimeout(res, ms))))(opts.retryWaitMs ?? 60_000);
+    searcher.retryUnanswered();
+    r = await checkOnce(searcher, failed, t, lang, ev, { ...opts, screen });
+  }
+  return { ...r, missing: searcher.missing() };
+}
+
+async function checkOnce(
+  searcher: Searcher, failed: Set<string>, t: CheckInput, lang: "he" | "en",
+  ev: SearchEvents & { progress?(msg: string): void; step?(done: number, total: number, label: string): void },
+  opts: { fallback?: boolean; screen?: LegSearch },
+): Promise<CheckResult> {
   const time = new Date().toISOString();
   const byCity: Record<string, number> = {};
   const legs: Record<string, number> = {};
@@ -64,7 +89,7 @@ export async function checkTrip(
     if (best == null && opts.fallback) {
       // A failure while looking for alternatives still leaves an answer: what was refused.
       const fb = await fallbackFor(searcher, L, outbound, inbound, t.simple.oneWay, ev).catch((): Fallback => ({ stops: { best: null, count: 0 }, nearby: [] }));
-      const refused = [...new Set([...searcher.dropped(), ...failed])];
+      const refused = [...new Set([...searcher.missing(), ...failed])];
       simpleSaved.fallback = refused.length ? { ...fb, refused } : fb;
     }
     const outKey = `${places(t.simple.from, lang)}${arrowOf(lang)}${places(t.simple.to, lang)}`;
@@ -76,7 +101,7 @@ export async function checkTrip(
     dest = codeList(t.simple.to);
   } else {
     ev.step?.(0, hubsFor(t.multi).length, "");
-    const res = await planMulti(t.multi, searcher.legs, (h) => ev.progress?.(h.en), (h, done, total) => ev.step?.(done, total, h.en));
+    const res = await planMulti(t.multi, searcher.legs, (h) => ev.progress?.(h.en), (h, done, total) => ev.step?.(done, total, h.en), opts.screen);
     multiSaved = { time, ...res };
     const complete = res.plans.filter((p) => p.complete);
     for (const p of complete) byCity[lang === "he" ? p.hub.he : p.hub.en] = Math.round(p.total);
@@ -95,6 +120,7 @@ export async function checkTrip(
     observed: searcher.observed(),
     snapshot: snapshotOf(snapLegs, byCity, dest, all),
     dropped: searcher.dropped(),
+    missing: [],
   };
 }
 
